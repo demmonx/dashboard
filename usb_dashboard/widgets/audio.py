@@ -1,0 +1,82 @@
+"""Audio card: default Windows playback and recording devices (through pycaw).
+
+pycaw wraps the Windows Core Audio COM interfaces. The "default" devices are
+the ones the user picked in the sound settings, so the card follows them when
+they change (headphones plugged in, for instance).
+"""
+
+from __future__ import annotations
+
+from usb_dashboard.palette import CYAN, ERROR, MUTED, TEXT
+from usb_dashboard.drawing import bar, card, fit, get_font, maybe
+
+from .base import Widget
+
+
+def audio_devices() -> list[tuple[str, str, float | None, bool]]:
+    """Return (kind, name, volume %, muted) for the default output and input."""
+    # Imported here, not at the top: pycaw loads COM libraries, which is slow and
+    # only useful when an audio widget is actually shown.
+    from pycaw.pycaw import AudioUtilities
+
+    # One entry per direction. The getters ask Windows for the *default* device
+    # of each, which is what applications use unless told otherwise.
+    devices = []
+    for kind, getter in (("OUTPUT", AudioUtilities.GetSpeakers),
+                         ("INPUT", AudioUtilities.GetMicrophone)):
+        try:
+            device = getter()
+            if device is None:
+                raise OSError
+            # Depending on the pycaw version, the getters return a wrapper or the
+            # raw COM object; normalise to the wrapper, which has the name.
+            if not hasattr(device, "FriendlyName"):  # raw IMMDevice
+                device = AudioUtilities.CreateDevice(device)
+            volume = device.EndpointVolume
+            devices.append((kind, device.FriendlyName,
+                            volume.GetMasterVolumeLevelScalar() * 100,
+                            bool(volume.GetMute())))
+        except Exception:  # no device, or COM error
+            # Deliberately broad: COM raises many unrelated exception types, and a
+            # missing microphone must not take the whole dashboard down.
+            devices.append((kind, "No device", None, False))
+    return devices
+
+
+class Audio(Widget):
+    """One line per device: its name and its volume, or "MUTED" when muted."""
+
+    type = "audio"
+
+    def __init__(self, options) -> None:
+        super().__init__(options)
+        self.devices: list = []
+
+    def update(self) -> None:
+        """Ask Windows for the default devices, their volume and mute state."""
+        self.devices = audio_devices()
+
+    def draw(self, draw) -> None:
+        """Draw one line per enabled device."""
+        width, height = self.size
+        # Each device takes a 22 px line: its kind (OUTPUT / INPUT) at the left,
+        # then its name, then the volume at the right with a small bar before it.
+        card(draw, (0, 0, width - 1, height - 1), "AUDIO")
+        name_font, label_font = get_font(14, "SemiCondensed"), get_font(12, "SemiCondensed")
+        # audio_devices() always returns the output first, then the input: pair
+        # them with their options in that order, and keep the enabled ones.
+        shown = [device for device, field in zip(self.devices, ("show_output", "show_input"))
+                 if self.options[field]]
+        right = width - 9
+        for index, (kind, name, volume, muted) in enumerate(shown):
+            y = 39 + index * 22  # the lines shown are packed from the top
+            draw.text((8, y), kind, font=label_font, fill=MUTED, anchor="ls")
+            # Leave room on the right for the volume and its bar.
+            draw.text((65, y), fit(draw, name, name_font, 250), font=name_font,
+                      fill=TEXT, anchor="ls")
+            if muted:
+                draw.text((right, y), "MUTED", font=get_font(15), fill=ERROR, anchor="rs")
+            else:
+                draw.text((right, y), maybe(volume, lambda v: f"{v:.0f}%"),
+                          font=get_font(15), fill=TEXT, anchor="rs")
+                bar(draw, 325, y - 8, 90, volume, CYAN)

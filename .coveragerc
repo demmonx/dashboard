@@ -1,0 +1,20 @@
+# Coverage settings (rule 2 in CLAUDE.md: at least 80 % of the testable code).
+[run]
+source = .
+omit =
+    # The tests themselves.
+    tests/*
+    # Graphical editor: needs a display and a user.
+    usb_dashboard/editor/*
+    # Windows hardware readers: need the real hardware.
+    usb_dashboard/sensors.py
+    # Global keyboard shortcuts: need Windows and a message queue.
+    usb_dashboard/hotkey_listener.py
+
+[report]
+show_missing = True
+skip_empty = True
+exclude_lines =
+    pragma: no cover
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:

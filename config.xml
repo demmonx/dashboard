@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<dashboard>
+  <!-- Configuration of the dashboard. Everything is optional. -->
+  <pages>
+    <page name="Main">
+      <widget id="clock" type="clock" x="0" y="0">
+        <option name="timezone">UTC</option>
+        <option name="show_date">true</option>
+      </widget>
+      <widget id="weather" type="weather" x="240" y="0">
+        <option name="city">London</option>
+        <option name="latitude">51.5074</option>
+        <option name="longitude">-0.1278</option>
+        <option name="show_details">true</option>
+      </widget>
+      <widget id="cpu" type="cpu" x="5" y="52">
+        <option name="show_frequency">true</option>
+        <option name="show_temperature">true</option>
+        <option name="show_threads">true</option>
+      </widget>
+      <widget id="gpu" type="gpu" x="243" y="52">
+        <option name="show_frequency">true</option>
+        <option name="show_temperature">true</option>
+        <option name="show_fps">true</option>
+      </widget>
+      <widget id="ram" type="ram" x="5" y="153" />
+      <widget id="disk" type="disk" x="243" y="153">
+        <option name="drive">C:</option>
+      </widget>
+      <widget id="network" type="network" x="5" y="210" />
+      <widget id="audio" type="audio" x="5" y="249">
+        <option name="show_output">true</option>
+        <option name="show_input">true</option>
+      </widget>
+    </page>
+  </pages>
+  <hotkeys>
+    <hotkey action="next_page">ctrl+alt+right</hotkey>
+    <hotkey action="previous_page">ctrl+alt+left</hotkey>
+  </hotkeys>
+  <colors>
+    <color name="bg">#0a0e11</color>
+    <color name="card">#18232a</color>
+    <color name="line">#2c3d47</color>
+    <color name="text">#e6eef2</color>
+    <color name="muted">#8fa3af</color>
+    <color name="accent">#ff6b1a</color>
+    <color name="cyan">#6fd6e8</color>
+    <color name="success">#7fd69a</color>
+    <color name="warning">#f2c14e</color>
+    <color name="error">#ff7b72</color>
+  </colors>
+</dashboard>

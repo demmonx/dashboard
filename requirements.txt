@@ -1,0 +1,5 @@
+pyserial
+pillow
+psutil
+pycaw
+tzdata

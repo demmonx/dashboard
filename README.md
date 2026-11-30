@@ -1,0 +1,111 @@
+# usb-dashboard
+
+PC dashboard for a 3.5" USB screen (Turing Smart Screen, USB ID 1A86:5722).
+Windows only.
+
+    pip install -r requirements.txt
+    python -m usb_dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --help
+    python -m usb_dashboard.editor    # graphical editor of the configuration
+
+## Widgets
+
+The dashboard is a set of widgets. Each one is an instance of a kind, with its
+own position and options, and you can add or remove as many as fit on the
+480 x 320 screen, including several of the same kind (two clocks in different
+time zones, the weather of two cities, two drives...).
+
+| Kind | Shows | Options |
+|---|---|---|
+| `clock` | time and date | time zone, date |
+| `weather` | weather of a city (Open-Meteo) | city, latitude, longitude, humidity and wind |
+| `cpu` | usage, frequency, temperature, threads | which lines |
+| `gpu` | usage, frequency, temperature, FPS | which lines |
+| `ram` | memory used | |
+| `disk` | usage of a drive, read/write rates | drive letter |
+| `network` | download and upload rates | |
+| `audio` | default output and input devices | output, input |
+
+Without latitude and longitude, the weather's city is looked up by name.
+
+## Pages
+
+The dashboard can have several pages, each a full 480 x 320 screen of widgets
+(a main page, a games page with the FPS, a page with clocks of other cities...).
+One page is shown at a time. Keyboard shortcuts switch the page:
+
+- `ctrl+alt+right` / `ctrl+alt+left`: next / previous page (they wrap around);
+- an optional shortcut per page that jumps straight to it.
+
+The shortcuts are global: they work whatever program has the focus (Windows
+only, through `RegisterHotKey`, no administrator rights needed). A shortcut is
+modifiers and a key joined by `+`, such as `ctrl+alt+right` or `alt+shift+f9`
+(modifiers `ctrl`, `alt`, `shift`, `win`; at least one is required). If another
+program already uses a combination, the daemon says so on startup and skips it.
+Only the page on screen reads its sensors; the others sleep.
+
+## Configuration
+
+Everything is in `config.xml` (`--config other.xml` for another file): the
+`<pages>` (each with its `<widget id="..." type="..." x=".." y="..">` and their
+`<option>`s), the `<hotkeys>` and the `<colors>`. Everything is optional, and a missing file gives the default
+widgets. Files of the previous formats (a top-level `<widgets>`, or `<city>`,
+`<timezone>`, `<fields>`, `<layout>`) are still read, as a single page.
+
+`python -m usb_dashboard.editor` edits it without touching the XML:
+
+- **The bar above the tabs**: choose the page to edit, name it, give it a shortcut,
+  add a page or delete it. The other tabs then show that page.
+- **Widgets**: the list of widgets of the page, to add (choose a kind) or remove,
+  and the options of the selected one.
+- **Layout**: move the widgets by drag and drop. The others stay put while
+  you drag; dashed outlines show what dropping would do, and it happens on
+  release. With "Magnet" on, the widgets in the way move aside, and dropping a
+  widget on one of the same size swaps them; if there is no room, it goes back
+  where it was. "Snap to edges" sticks edges within 4 px (blue lines; hold Ctrl to
+  place freely). Arrow keys move by one pixel.
+- **Colours**: a colour picker for each colour.
+- **Shortcuts**: the next and previous page shortcuts (conflicts and invalid
+  shortcuts are refused when saving).
+
+Restart the daemon afterwards. Saving from the editor drops the file's comments.
+
+## Files
+
+```
+config.xml              the configuration (widgets, colours)
+usb_dashboard/          the application (run it with python -m usb_dashboard.<module>)
+    daemon.py           entry point: refresh loop, reconnection (--wait)
+    usb_screen.py       screen interface (serial protocol, image sending)
+    widgets/            what is shown: one module per kind of widget
+    editor/             graphical editor (app, layout_editor, colorpicker)
+    catalog.py          the kinds of widgets, their sizes and options
+    config.py           reads, validates and writes config.xml
+    layout.py           rectangles, overlap checks, pushing, free room
+    pages.py            the current page, changeable from any thread
+    hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
+    hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
+    sensors.py          Windows readers (performance counters, NVML, Afterburner, RTSS)
+    drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
+    palette.py          colours
+tests/                  unit tests (python -m unittest discover -s tests -t .)
+tools/                  rule checks and UML generator (see Development rules)
+docs/uml/               generated UML diagrams (Mermaid)
+```
+
+A widget has a `type`, an `update()` that reads its data and a `draw()` in its
+own image, with (0, 0) at its corner. To add a kind, create a `Widget` subclass
+in `usb_dashboard/widgets/`, list it in `widgets/__init__.py` and describe it
+(size, options) in `catalog.py`.
+
+## Development rules
+
+The rules are in `CLAUDE.md` (English only, unit tests with at least 80 %
+coverage, at least 30 % comments, UML diagrams up to date before each commit)
+and are checked by one command:
+
+    pip install -r requirements-dev.txt
+    python tools/check_rules.py                 # or: comments, language, uml, tests
+    python tools/generate_uml.py                # rewrites docs/uml/ (Mermaid)
+    git config core.hooksPath .githooks         # run both before every commit
+
+Close UsbMonitor (35inchENG) first: only one program can open the port.

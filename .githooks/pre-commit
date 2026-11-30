@@ -1,0 +1,10 @@
+#!/bin/sh
+# Pre-commit hook: keeps the UML diagrams up to date, then checks the project's
+# rules (see CLAUDE.md). Enable it once with:  git config core.hooksPath .githooks
+
+# Regenerate the diagrams and stage them, so that they are part of the commit.
+python tools/generate_uml.py > /dev/null || exit 1
+git add docs/uml
+
+# Comments, language, UML, unit tests and coverage. A failure blocks the commit.
+python tools/check_rules.py

@@ -1,0 +1,308 @@
+classDiagram
+    class Audio {
+        +type
+        +devices
+        +update()
+        +draw(draw)
+    }
+    class Box {
+        +x
+        +y
+        +width
+        +height
+        +right()
+        +bottom()
+        +intersects(other)
+        +inside_screen()
+        +at(x, y)
+    }
+    class Clock {
+        +type
+        +now
+        +timezone
+        +update()
+        +draw(draw)
+    }
+    class ColorPicker {
+        +bar
+        +bar_image
+        +bar_marker
+        +canvas
+        +channels
+        +hex
+        +initial
+        +marker
+        +marker_inner
+        +new
+        +old
+        +result
+        +square_image
+        +square_item
+        +updating
+        +rgb()
+        +refresh(redraw_square)
+        +on_square(event)
+        +on_bar(event)
+        +set_rgb(rgb)
+        +from_channels()
+        +from_hex()
+        +accept()
+    }
+    class ColorRow {
+        +current
+        +hex
+        +label
+        +swatch
+        +set(value)
+        +pick()
+        +get()
+    }
+    class Config {
+        +colors
+        +pages
+        +hotkeys
+        +check()
+        -_check_hotkeys()
+    }
+    class ConfigError {
+    }
+    class Cpu {
+        +type
+        +base_mhz
+        +counters
+        +cpu_name
+        +mhz
+        +temp
+        +usage
+        +update()
+        +draw(draw)
+    }
+    class Dashboard {
+        +pages
+        +bands
+        +switcher
+        +background
+    }
+    class Disk {
+        +type
+        -_last_io
+        -_last_time
+        +drive
+        +percent
+        +read_rate
+        +write_rate
+        +update()
+        +draw(draw)
+    }
+    class Drag {
+        +name
+        +box
+        +result
+        +swapped
+        +guides
+    }
+    class Editor {
+        +colors
+        +current
+        +hotkey_vars
+        +pages
+        +path
+        +tabs
+        +kinds()
+        +variables()
+        +build_page_bar()
+        +build_shortcuts()
+        +new_page_data(name, hotkey)
+        +refresh_page_bar()
+        +stash_positions()
+        +load_current_page()
+        +switch_page(index)
+        +add_page()
+        +delete_page()
+        +build_widgets()
+        +build_layout()
+        +build_colors()
+        +list_text(name)
+        +fill_list(selected)
+        +selected_widget()
+        +on_list_select()
+        +select_widget(name)
+        +make_variables(kind, values)
+        +show_options(name)
+        +new_id(kind)
+        +add_widget()
+        +remove_widget()
+        +show(settings)
+        +reload()
+        +collect()
+        +save()
+    }
+    class Gpu {
+        +type
+        +fps
+        +gpu_name
+        +mhz
+        +nvidia
+        +temp
+        +usage
+        +update()
+        +draw(draw)
+    }
+    class HotkeyListener {
+        +bindings
+        +run()
+    }
+    class LayoutEditor {
+        +boxes
+        +canvas
+        +drag
+        +grab_offset
+        +kinds
+        +magnet
+        +message
+        +selected
+        +snapping
+        +status
+        +set_widgets(widgets)
+        +get_positions()
+        +add(name, kind)
+        +remove(name)
+        +select(name)
+        +refresh()
+        +rect(box)
+        +draw_outline(box, color, dash, width)
+        +draw_block(name, box, colors, clashing, ghost, dragged)
+        +show_status()
+        +block_at(x, y)
+        +on_press(event)
+        +on_drag(event)
+        +on_release(_event)
+        +nudge(dx, dy)
+        +drag_to(x, y, snap)
+        +describe(drag)
+        +swap_target(name, box)
+        +edges(name, axis)
+        +snap_axis(start, length, edges)
+    }
+    class Network {
+        +type
+        -_last_io
+        -_last_time
+        +down
+        +up
+        +update()
+        +draw(draw)
+    }
+    class NvidiaGpu {
+        -_handle
+        -_nvml
+        +name
+        +read()
+    }
+    class Option {
+        +name
+        +label
+        +kind
+        +default
+    }
+    class Page {
+        +name
+        +widgets
+        +hotkey
+        +boxes()
+        +check()
+    }
+    class PageData {
+        +name
+        +hotkey
+        +kinds
+        +variables
+        +positions
+    }
+    class PageSwitcher {
+        -_changed
+        -_index
+        -_lock
+        +count
+        +index()
+        +go(index)
+        +next()
+        +previous()
+        +wait(timeout)
+    }
+    class PerfCounters {
+        -_FMT_DOUBLE
+        -_counters
+        -_pdh
+        -_query
+        +read()
+    }
+    class Ram {
+        +type
+        +mts
+        +total
+        +used
+        +update()
+        +draw(draw)
+    }
+    class Screen {
+        +serial
+        +set_orientation()
+        +set_brightness(percent)
+        +show(image, x, y)
+        +close()
+    }
+    class ScreenError {
+    }
+    class Weather {
+        +type
+        +city
+        +humidity
+        +label
+        +latitude
+        +longitude
+        +temperature
+        +wind
+        -_number(text)
+        -_refresh_loop()
+        -_locate()
+        -_fetch()
+        +draw(draw)
+    }
+    class Widget {
+        +type
+        +id
+        +options
+        +position
+        +size()
+        +update()
+        +draw(draw)
+    }
+    class WidgetConfig {
+        +id
+        +type
+        +x
+        +y
+        +options
+        +box()
+    }
+    class WidgetType {
+        +name
+        +label
+        +size
+        +options
+    }
+    class _NvmlUtilization {
+        -_fields_
+    }
+    class _PdhValue {
+        -_fields_
+    }
+    Widget <|-- Audio
+    Widget <|-- Clock
+    Widget <|-- Cpu
+    Widget <|-- Disk
+    Widget <|-- Gpu
+    Widget <|-- Network
+    Widget <|-- Ram
+    Widget <|-- Weather

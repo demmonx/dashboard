@@ -1,0 +1,292 @@
+"""Tests of the XML configuration: loading, saving, validation, legacy format."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from usb_dashboard import catalog
+from usb_dashboard import config
+from usb_dashboard.config import Config, ConfigError, Page, WidgetConfig
+
+
+def single(widgets: list) -> Config:
+    """A configuration with one page holding the given widgets."""
+    return Config(pages=[Page("Main", widgets)])
+
+
+def write(directory: str, text: str) -> Path:
+    """Write a configuration file in a temporary directory and return its path."""
+    path = Path(directory) / "config.xml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+class DefaultsTest(unittest.TestCase):
+    """The default configuration."""
+
+    def test_default_configuration_is_valid(self):
+        """The defaults must pass the same checks as a file."""
+        Config().check()  # does not raise
+
+    def test_options_default_from_the_catalog(self):
+        """A widget gets the catalog's default for every option it is not given."""
+        widget = WidgetConfig("c", "cpu", 0, 0)
+        self.assertEqual(widget.options, catalog.default_options("cpu"))
+
+
+class RoundTripTest(unittest.TestCase):
+    """Writing and reading the file."""
+
+    def test_save_then_load_gives_the_same_configuration(self):
+        """Saving then loading changes nothing."""
+        original = Config()
+        original.colors["accent"] = "#112233"
+        del original.pages[0].widgets[-2:]  # network and audio: free the bottom of the screen
+        original.pages[0].widgets.append(WidgetConfig("clock2", "clock", 0, 210,
+                                             {"timezone": "Asia/Tokyo", "show_date": False}))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            config.save(original, path)
+            loaded = config.load(path)
+        self.assertEqual(loaded, original)
+
+    def test_missing_default_file_gives_defaults(self):
+        """Without a config.xml the defaults apply."""
+        with tempfile.TemporaryDirectory() as directory:
+            absent = Path(directory) / "config.xml"
+            with mock.patch.object(config, "DEFAULT_PATH", absent):
+                self.assertEqual(config.load(None), Config())
+
+    def test_missing_explicit_file_is_an_error(self):
+        """A file named on the command line must exist."""
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ConfigError):
+                config.load(Path(directory) / "absent.xml")
+
+
+class ValidationTest(unittest.TestCase):
+    """Everything a configuration must satisfy."""
+
+    def load(self, xml: str):
+        with tempfile.TemporaryDirectory() as directory:
+            return config.load(write(directory, xml))
+
+    def test_invalid_xml(self):
+        """Broken XML is reported as a configuration error."""
+        with self.assertRaises(ConfigError):
+            self.load("<dashboard>")
+
+    def test_unknown_widget_type(self):
+        """A kind that does not exist is refused."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><widgets><widget id="a" type="toaster" x="0" y="0"/>'
+                      "</widgets></dashboard>")
+
+    def test_unknown_option(self):
+        """An option that is not in the catalog is most likely a typo."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><widgets><widget id="a" type="ram" x="0" y="0">'
+                      '<option name="color">red</option></widget></widgets></dashboard>')
+
+    def test_unknown_color(self):
+        """Only the palette's colour names are allowed."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><colors><color name="pink">#fff</color></colors></dashboard>')
+
+    def test_invalid_color_value(self):
+        """A colour that Pillow cannot read is refused."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><colors><color name="bg">notacolor</color></colors></dashboard>')
+
+    def test_overlapping_widgets(self):
+        """Two widgets on the same pixels are refused."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><widgets><widget id="a" type="ram" x="0" y="0"/>'
+                      '<widget id="b" type="ram" x="10" y="10"/></widgets></dashboard>')
+
+    def test_widget_outside_the_screen(self):
+        """A widget that sticks out of the screen is refused."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><widgets><widget id="a" type="ram" x="400" y="0"/>'
+                      "</widgets></dashboard>")
+
+    def test_duplicate_ids(self):
+        """Two widgets of one page cannot share an id."""
+        config_ = single([WidgetConfig("a", "ram", 0, 0), WidgetConfig("a", "ram", 0, 100)])
+        with self.assertRaises(ValueError):
+            config_.check()
+
+    def test_invalid_id(self):
+        """Ids are lowercase words, so that they are safe in messages and XML."""
+        with self.assertRaises(ValueError):
+            single([WidgetConfig("Bad Id", "ram", 0, 0)]).check()
+
+    def test_unknown_time_zone(self):
+        """A clock needs a time zone that exists."""
+        with self.assertRaises(ValueError):
+            single([WidgetConfig("c", "clock", 0, 0, {"timezone": "Mars/Olympus"})]).check()
+
+    def test_weather_needs_both_coordinates_or_none(self):
+        """Half a position is a mistake: both or neither."""
+        options = {"latitude": "43", "longitude": ""}
+        with self.assertRaises(ValueError):
+            single([WidgetConfig("w", "weather", 0, 0, options)]).check()
+
+    def test_weather_coordinates_must_be_numbers_in_range(self):
+        """Coordinates are numbers within the valid ranges."""
+        for latitude, longitude in (("abc", "1"), ("95", "1"), ("1", "200")):
+            options = {"latitude": latitude, "longitude": longitude}
+            with self.assertRaises(ValueError, msg=(latitude, longitude)):
+                single([WidgetConfig("w", "weather", 0, 0, options)]).check()
+
+    def test_weather_city_cannot_be_empty(self):
+        """A weather widget needs a city to show."""
+        with self.assertRaises(ValueError):
+            single([WidgetConfig("w", "weather", 0, 0, {"city": " "})]).check()
+
+    def test_disk_drive_must_look_like_a_drive(self):
+        """The drive must be a letter, with or without a colon."""
+        with self.assertRaises(ValueError):
+            single([WidgetConfig("d", "disk", 0, 0, {"drive": "home"})]).check()
+
+    def test_boolean_option_must_be_true_or_false(self):
+        """Check boxes are stored as the words true and false."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><widgets><widget id="a" type="clock" x="0" y="0">'
+                      '<option name="show_date">maybe</option></widget></widgets></dashboard>')
+
+
+class LegacyFormatTest(unittest.TestCase):
+    """Reading the old file format."""
+
+    def test_previous_format_is_converted(self):
+        """The old format (city, fields, layout) becomes the default widgets."""
+        xml = ('<dashboard><city name="Nice" latitude="43.7" longitude="7.2"/>'
+               "<timezone>Asia/Tokyo</timezone>"
+               '<fields><field name="gpu" enabled="false"/>'
+               '<field name="cpu.threads" enabled="false"/></fields>'
+               '<layout><panel name="cpu" x="5" y="52"/></layout></dashboard>')
+        with tempfile.TemporaryDirectory() as directory:
+            loaded = config.load(write(directory, xml))
+        by_id = {widget.id: widget for widget in loaded.pages[0].widgets}
+        self.assertNotIn("gpu", by_id)  # a hidden panel is removed
+        self.assertEqual(by_id["weather"].options["city"], "Nice")
+        self.assertEqual(by_id["clock"].options["timezone"], "Asia/Tokyo")
+        self.assertFalse(by_id["cpu"].options["show_threads"])
+
+    def test_unknown_legacy_field(self):
+        """An unknown field in the old format is refused as well."""
+        xml = '<dashboard><fields><field name="toaster.heat"/></fields></dashboard>'
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaises(ConfigError):
+                config.load(write(directory, xml))
+
+
+class PagesTest(unittest.TestCase):
+    """Several pages, and the keyboard shortcuts that switch between them."""
+
+    def load(self, xml: str):
+        with tempfile.TemporaryDirectory() as directory:
+            return config.load(write(directory, xml))
+
+    PAGES = (
+        '<dashboard><pages>'
+        '<page name="Main" hotkey="ctrl+alt+1"><widget id="a" type="ram" x="0" y="0"/></page>'
+        '<page name="Games"><widget id="a" type="ram" x="0" y="0"/></page>'
+        "</pages>%s</dashboard>")
+
+    def test_pages_are_read_with_their_shortcut(self):
+        """A page has a name and an optional shortcut."""
+        loaded = self.load(self.PAGES % "")
+        self.assertEqual([page.name for page in loaded.pages], ["Main", "Games"])
+        self.assertEqual(loaded.pages[0].hotkey, "ctrl+alt+1")
+        self.assertEqual(loaded.pages[1].hotkey, "")
+
+    def test_widget_ids_only_need_to_be_unique_within_a_page(self):
+        """Each page has its own layout, so ids may repeat across pages."""
+        # Both pages use the id "a": allowed, since each page has its own layout.
+        self.assertEqual(len(self.load(self.PAGES % "").pages), 2)
+
+    def test_round_trip_with_pages_and_shortcuts(self):
+        """Saving then loading changes nothing."""
+        original = Config(pages=[Page("One", [WidgetConfig("a", "ram", 0, 0)], "ctrl+alt+1"),
+                                 Page("Two", [WidgetConfig("b", "network", 5, 5)])],
+                          hotkeys={"next_page": "ctrl+shift+n", "previous_page": ""})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            config.save(original, path)
+            self.assertEqual(config.load(path), original)
+
+    def test_a_file_with_only_widgets_is_one_page(self):
+        """Files from before pages existed keep working."""
+        # The format from before pages existed.
+        loaded = self.load('<dashboard><widgets><widget id="a" type="ram" x="0" y="0"/>'
+                           "</widgets></dashboard>")
+        self.assertEqual([page.name for page in loaded.pages], ["Main"])
+        self.assertEqual(loaded.pages[0].widgets[0].id, "a")
+
+    def test_default_shortcuts(self):
+        """The defaults are ctrl+alt+right and ctrl+alt+left."""
+        self.assertEqual(Config().hotkeys, {"next_page": "ctrl+alt+right",
+                                            "previous_page": "ctrl+alt+left"})
+
+    def test_shortcuts_are_read_from_the_file(self):
+        """The file can change or empty the global shortcuts."""
+        loaded = self.load(self.PAGES % '<hotkeys><hotkey action="next_page">alt+n</hotkey>'
+                           '<hotkey action="previous_page"></hotkey></hotkeys>')
+        self.assertEqual(loaded.hotkeys, {"next_page": "alt+n", "previous_page": ""})
+
+    def test_page_names_must_be_unique(self):
+        """Pages are chosen by name in the editor, so names cannot repeat."""
+        with self.assertRaises(ValueError):
+            Config(pages=[Page("A"), Page("A")]).check()
+
+    def test_page_names_cannot_be_empty(self):
+        """A page with no name could not be told apart in the list."""
+        with self.assertRaises(ValueError):
+            Config(pages=[Page("  ")]).check()
+
+    def test_at_least_one_page(self):
+        """The dashboard always has something to show."""
+        with self.assertRaises(ValueError):
+            Config(pages=[]).check()
+
+    def test_an_error_names_its_page_when_there_are_several(self):
+        """The user must know which page to fix."""
+        bad = Page("Games", [WidgetConfig("Bad Id", "ram", 0, 0)])
+        with self.assertRaisesRegex(ValueError, "Games"):
+            Config(pages=[Page("Main"), bad]).check()
+
+    def test_an_error_is_not_prefixed_with_a_single_page(self):
+        """With one page, naming it would be noise."""
+        with self.assertRaises(ValueError) as caught:
+            single([WidgetConfig("Bad Id", "ram", 0, 0)]).check()
+        self.assertNotIn("page", str(caught.exception))
+
+    def test_invalid_shortcut(self):
+        """A shortcut must be valid, with a modifier."""
+        with self.assertRaises(ValueError):
+            Config(hotkeys={"next_page": "right", "previous_page": ""}).check()
+
+    def test_same_shortcut_twice_even_written_differently(self):
+        """Two actions cannot share a shortcut, however it is spelled."""
+        config_ = Config(hotkeys={"next_page": "ctrl+alt+x", "previous_page": "Alt + Ctrl + X"})
+        with self.assertRaisesRegex(ValueError, "used for both"):
+            config_.check()
+
+    def test_page_shortcut_cannot_reuse_a_global_one(self):
+        """A page shortcut counts with the global ones when looking for conflicts."""
+        config_ = Config(pages=[Page("A", hotkey="ctrl+alt+right")])
+        with self.assertRaises(ValueError):
+            config_.check()
+
+    def test_unknown_shortcut_action(self):
+        """An unknown action is most likely a typo: refuse it."""
+        with self.assertRaises(ConfigError):
+            self.load('<dashboard><hotkeys><hotkey action="explode">ctrl+x</hotkey>'
+                      "</hotkeys></dashboard>")
+
+
+if __name__ == "__main__":
+    unittest.main()
