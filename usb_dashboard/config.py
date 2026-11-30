@@ -59,6 +59,7 @@ from PIL import ImageColor
 from usb_dashboard import catalog
 from usb_dashboard import hotkeys
 from usb_dashboard import layout
+from usb_dashboard import web
 
 # config.xml sits at the root of the project, next to the package, so that it is
 # easy to find and edit. It is the shared configuration, committed with the code:
@@ -134,7 +135,12 @@ def default_widgets() -> list[WidgetConfig]:
 
 # The actions a shortcut can trigger, with the shortcut used when the file does not
 # say. Shortcuts that jump straight to a given page are set on the page itself.
-HOTKEY_ACTIONS = {"next_page": "ctrl+alt+right", "previous_page": "ctrl+alt+left"}
+# The timer shortcuts have no default: a combination chosen for the user could clash
+# with one of their programs, and not everybody has a timer.
+# The editor's Shortcuts tab builds one field per entry, so adding an action here (and
+# its label in the editor) is all a new shortcut needs on the configuration side.
+HOTKEY_ACTIONS = {"next_page": "ctrl+alt+right", "previous_page": "ctrl+alt+left",
+                  "timer_toggle": "", "timer_reset": ""}
 
 
 @dataclass
@@ -389,10 +395,26 @@ def _check_options(widget: WidgetConfig) -> None:
             except (ZoneInfoNotFoundError, ValueError):
                 raise ValueError(f"widget {widget.id!r}: unknown time zone: "
                                  f"{value!r}") from None
+        # The two checks below are generic: they read their rules from the catalog, so a
+        # new "choice" or "int" option needs no code here, only an entry in catalog.py.
+        elif option.kind == "choice" and value not in option.choices:
+            raise ValueError(f"widget {widget.id!r}, option {option.name!r}: {value!r} is not "
+                             f"one of {', '.join(option.choices)}")
+        elif option.kind == "int":
+            # Kept as text in the file and in the editor's spin box: check it reads
+            # as a whole number within the range the catalog allows.
+            try:
+                number = int(str(value).strip())
+            except ValueError:
+                raise ValueError(f"widget {widget.id!r}, option {option.name!r}: "
+                                 f"{value!r} is not a whole number") from None
+            if not option.minimum <= number <= option.maximum:
+                raise ValueError(f"widget {widget.id!r}, option {option.name!r}: {number} is "
+                                 f"not between {option.minimum} and {option.maximum}")
     # The rules below are specific to one kind of widget. They live here rather
     # than in the widget classes so that the editor can apply them without
     # importing the widgets (and, with them, the Windows hardware readers).
-    if widget.type == "weather":
+    if widget.type in ("weather", "forecast"):
         city = str(widget.options["city"]).strip()
         latitude = str(widget.options["latitude"]).strip()
         longitude = str(widget.options["longitude"]).strip()
@@ -409,6 +431,12 @@ def _check_options(widget: WidgetConfig) -> None:
             raise ValueError(f"widget {widget.id!r}: invalid latitude or longitude") from None
         if numbers and not (-90 <= numbers[0] <= 90 and -180 <= numbers[1] <= 180):
             raise ValueError(f"widget {widget.id!r}: latitude or longitude out of range")
+    # A news feed is downloaded: only web addresses, never a local file.
+    if widget.type == "rss":
+        try:
+            web.check_url(str(widget.options["url"]).strip())
+        except ValueError as error:
+            raise ValueError(f"widget {widget.id!r}: {error}") from None
     # A drive letter, with or without the colon and the backslash: C, C:, C:\
     if widget.type == "disk" and not re.fullmatch(r"[A-Za-z]:?\\?", str(widget.options["drive"]).strip()):
         raise ValueError(f"widget {widget.id!r}: invalid drive "

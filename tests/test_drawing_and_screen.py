@@ -66,6 +66,39 @@ class DrawingTest(unittest.TestCase):
         drawing.bar(self.draw, 0, 0, 100, None, color="#ff0000")
         self.assertNotEqual(self.image.getpixel((10, 2)), (255, 0, 0))
 
+    def test_a_fourth_row_stays_inside_the_card(self):
+        """Four rows are packed closer, so the last one does not run past the card's edge."""
+        baselines = []
+
+        class Recorder(ImageDraw.ImageDraw):
+            """An ImageDraw that remembers where each text is put."""
+
+            def text(self, xy, text, *args, **kwargs):
+                baselines.append((text, xy[1]))
+                return super().text(xy, text, *args, **kwargs)
+
+        items = [(f"L{i}", f"V{i}", "#ffffff") for i in range(4)]
+        drawing.processor_card(Recorder(self.image), (0, 0, 199, 96), "GPU", "name", 50, items)
+        last = dict(baselines)["V3"]
+        self.assertLess(last, 96)  # inside the 97-pixel card
+        three = dict(baselines)["V2"]
+        self.assertLess(three, last)  # the rows are in order
+
+    def test_three_rows_keep_their_usual_spacing(self):
+        """With three rows the spacing is the usual 19 pixels."""
+        baselines = {}
+
+        class Recorder(ImageDraw.ImageDraw):
+            """An ImageDraw that remembers where each text is put."""
+
+            def text(self, xy, text, *args, **kwargs):
+                baselines[text] = xy[1]
+                return super().text(xy, text, *args, **kwargs)
+
+        items = [(f"L{i}", f"V{i}", "#ffffff") for i in range(3)]
+        drawing.processor_card(Recorder(self.image), (0, 0, 199, 96), "CPU", "name", 50, items)
+        self.assertEqual(baselines["V1"] - baselines["V0"], 19)
+
     def test_card_rows_and_arrows_draw_something(self):
         """The card, rows, arrows and processor card all paint pixels without error."""
         drawing.card(self.draw, (0, 0, 199, 99), "TITLE", "subtitle")
@@ -75,6 +108,11 @@ class DrawingTest(unittest.TestCase):
         drawing.processor_card(self.draw, (0, 0, 199, 99), "CPU", "name", 42,
                                (("A", "1", "#ffffff"),))
         self.assertIsNotNone(self.image.getbbox())
+
+
+# The values below were worked out by hand from the screen's protocol, so that these
+# tests check the code against the specification, not against itself: a mistake in
+# a shift or a mask would make them fail instead of being repeated in the expectation.
 
 
 class ProtocolTest(unittest.TestCase):

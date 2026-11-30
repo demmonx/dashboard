@@ -205,7 +205,8 @@ class Editor(ttk.Frame):
         """Build the Shortcuts tab: the shortcuts for the next and previous page."""
         page = ttk.Frame(self.tabs, padding=12)
         self.tabs.add(page, text="Shortcuts")
-        labels = {"next_page": "Next page", "previous_page": "Previous page"}
+        labels = {"next_page": "Next page", "previous_page": "Previous page",
+                  "timer_toggle": "Timer: start / pause", "timer_reset": "Timer: reset"}
         for row, action in enumerate(HOTKEY_ACTIONS):
             ttk.Label(page, text=labels[action]).grid(row=row, column=0, sticky="w", pady=6)
             ttk.Entry(page, textvariable=self.hotkey_vars[action], width=24
@@ -432,6 +433,18 @@ class Editor(ttk.Frame):
                 ttk.Combobox(self.form, textvariable=variable, width=30,
                              values=sorted(available_timezones())
                              ).grid(row=row, column=1, sticky="w", padx=8)
+            elif option.kind == "choice":
+                # Read-only: only the values the catalog allows can be picked.
+                ttk.Combobox(self.form, textvariable=variable, width=30, state="readonly",
+                             values=list(option.choices)
+                             ).grid(row=row, column=1, sticky="w", padx=8)
+            # Both kinds below store a string in a StringVar, like the text fields: the
+            # configuration converts and range-checks them when saving, so a half-typed
+            # number never raises an error while the user is still typing.
+            elif option.kind == "int":
+                # A spin box keeps the number inside the catalog's range.
+                ttk.Spinbox(self.form, textvariable=variable, width=8, from_=option.minimum,
+                            to=option.maximum).grid(row=row, column=1, sticky="w", padx=8)
             else:
                 # Plain text: a city name, a coordinate, a drive letter. What is
                 # valid is decided when saving (config.Config.check), not while

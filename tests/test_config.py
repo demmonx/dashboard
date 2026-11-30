@@ -42,7 +42,7 @@ class RoundTripTest(unittest.TestCase):
         """Saving then loading changes nothing."""
         original = Config()
         original.colors["accent"] = "#112233"
-        del original.pages[0].widgets[-2:]  # network and audio: free the bottom of the screen
+        del original.pages[0].widgets[-3:]  # network, audio and fans: free the bottom of the screen
         original.pages[0].widgets.append(WidgetConfig("clock2", "clock", 0, 210,
                                              {"timezone": "Asia/Tokyo", "show_date": False}))
         with tempfile.TemporaryDirectory() as directory:
@@ -266,7 +266,8 @@ class PagesTest(unittest.TestCase):
         """Saving then loading changes nothing."""
         original = Config(pages=[Page("One", [WidgetConfig("a", "ram", 0, 0)], "ctrl+alt+1"),
                                  Page("Two", [WidgetConfig("b", "network", 5, 5)])],
-                          hotkeys={"next_page": "ctrl+shift+n", "previous_page": ""})
+                          hotkeys={"next_page": "ctrl+shift+n", "previous_page": "",
+                                   "timer_toggle": "alt+t", "timer_reset": ""})
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.xml"
             config.save(original, path)
@@ -282,14 +283,17 @@ class PagesTest(unittest.TestCase):
 
     def test_default_shortcuts(self):
         """The defaults are ctrl+alt+right and ctrl+alt+left."""
+        # The timer shortcuts have no default: a chosen combination could clash.
         self.assertEqual(Config().hotkeys, {"next_page": "ctrl+alt+right",
-                                            "previous_page": "ctrl+alt+left"})
+                                            "previous_page": "ctrl+alt+left",
+                                            "timer_toggle": "", "timer_reset": ""})
 
     def test_shortcuts_are_read_from_the_file(self):
         """The file can change or empty the global shortcuts."""
         loaded = self.load(self.PAGES % '<hotkeys><hotkey action="next_page">alt+n</hotkey>'
                            '<hotkey action="previous_page"></hotkey></hotkeys>')
-        self.assertEqual(loaded.hotkeys, {"next_page": "alt+n", "previous_page": ""})
+        self.assertEqual(loaded.hotkeys, {"next_page": "alt+n", "previous_page": "",
+                                          "timer_toggle": "", "timer_reset": ""})
 
     def test_page_names_must_be_unique(self):
         """Pages are chosen by name in the editor, so names cannot repeat."""
@@ -340,6 +344,78 @@ class PagesTest(unittest.TestCase):
         with self.assertRaises(ConfigError):
             self.load('<dashboard><hotkeys><hotkey action="explode">ctrl+x</hotkey>'
                       "</hotkeys></dashboard>")
+
+
+
+
+class OptionKindsTest(unittest.TestCase):
+    """The "choice" and "int" option kinds, and the checks of the newer widgets."""
+
+    def check(self, kind, **options):
+        """Check a configuration with one widget of a kind, with some options changed."""
+        single([WidgetConfig("w", kind, 0, 0, options)]).check()
+
+    def test_every_kind_is_valid_with_its_defaults(self):
+        """A widget added from the editor, untouched, must always be acceptable."""
+        for kind in catalog.TYPES:
+            self.check(kind)
+
+    def test_a_choice_must_be_one_of_the_allowed_values(self):
+        """A value outside the list is refused, with the allowed ones in the message."""
+        with self.assertRaisesRegex(ValueError, "cpu, gpu"):
+            self.check("graph", metric="toaster")
+
+    def test_every_allowed_choice_is_accepted(self):
+        """Each value the editor offers passes."""
+        for metric in ("cpu", "gpu", "ram", "net_down", "net_up"):
+            self.check("graph", metric=metric)
+
+    def test_an_int_must_be_a_whole_number(self):
+        """Text that is not a number is refused."""
+        for text in ("abc", "", "1.5", "ten"):
+            with self.assertRaisesRegex(ValueError, "whole number", msg=text):
+                self.check("graph", minutes=text)
+
+    def test_an_int_must_be_in_range(self):
+        """The catalog's minimum and maximum are enforced, ends included."""
+        self.check("graph", minutes="1")
+        self.check("graph", minutes="60")
+        for text in ("0", "61", "-5"):
+            with self.assertRaisesRegex(ValueError, "between 1 and 60", msg=text):
+                self.check("graph", minutes=text)
+
+    def test_an_int_with_spaces_is_accepted(self):
+        """Stray spaces, as typed in a spin box, do not matter."""
+        self.check("processes", count=" 3 ")
+
+    def test_a_news_feed_must_be_a_web_address(self):
+        """A local file as a feed address would let the config read the disk."""
+        for url in ("file:///C:/secret.xml", "C:\feed.xml", "ftp://x/y", ""):
+            with self.assertRaises(ValueError, msg=url):
+                self.check("rss", url=url)
+        self.check("rss", url="https://example.test/feed.xml")
+
+    def test_a_forecast_has_the_same_rules_as_the_weather(self):
+        """City and coordinates are validated for the forecast too."""
+        with self.assertRaises(ValueError):
+            self.check("forecast", city=" ")
+        with self.assertRaises(ValueError):
+            self.check("forecast", latitude="10", longitude="")
+
+    def test_the_new_options_survive_a_round_trip(self):
+        """Choices and numbers are saved and read back unchanged."""
+        original = single([WidgetConfig("g", "graph", 0, 0, {"metric": "ram", "minutes": "30"}),
+                           WidgetConfig("t", "timer", 233, 0, {"mode": "stopwatch", "beep": False})])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            config.save(original, path)
+            self.assertEqual(config.load(path), original)
+
+    def test_every_kind_has_a_size_that_fits_the_screen(self):
+        """No widget can be bigger than the screen."""
+        for kind in catalog.TYPES.values():
+            width, height = kind.size
+            self.assertTrue(0 < width <= catalog.WIDTH and 0 < height <= catalog.HEIGHT, kind.name)
 
 
 if __name__ == "__main__":

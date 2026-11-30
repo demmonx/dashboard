@@ -18,15 +18,23 @@ from .base import Widget
 from .clock import Clock
 from .cpu import Cpu
 from .disk import Disk
+from .forecast import Forecast
 from .gpu import Gpu
+from .graph import Graph
 from .network import Network
+from .processes import Processes
 from .ram import Ram
+from .rss import Rss
+from .timer import Timer
 from .weather import Weather
 
 # Kind name -> class. Built from the classes' own `type` attribute, so that a name
 # is written once (in the class) and cannot drift from the mapping.
+# Adding a kind of widget means one line here (and one entry in catalog.py): the
+# daemon, the editor and the configuration all find it through these two tables.
 CLASSES: dict[str, type[Widget]] = {
-    widget.type: widget for widget in (Clock, Weather, Cpu, Gpu, Ram, Disk, Network, Audio)
+    widget.type: widget for widget in (Clock, Weather, Cpu, Gpu, Ram, Disk, Network, Audio,
+                                       Graph, Processes, Timer, Forecast, Rss)
 }
 
 

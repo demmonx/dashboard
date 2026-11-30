@@ -82,6 +82,12 @@ class _NvmlUtilization(ctypes.Structure):
     _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
 
 
+class _NvmlFanSpeedInfo(ctypes.Structure):
+    """nvmlFanSpeedInfo_v1_t: the structure version, a fan index, and its speed in RPM."""
+
+    _fields_ = [("version", ctypes.c_uint), ("fan", ctypes.c_uint), ("speed", ctypes.c_uint)]
+
+
 class NvidiaGpu:
     """First NVIDIA GPU, read through the driver's NVML library."""
 
@@ -110,6 +116,36 @@ class NvidiaGpu:
         ok_temp = self._nvml.nvmlDeviceGetTemperature(self._handle, 0, ctypes.byref(temp)) == 0
         return (util.gpu if ok_util else None, clock.value if ok_clock else None,
                 temp.value if ok_temp else None)
+
+    def fan_rpm(self) -> float | None:
+        """The speed of the card's fastest fan in RPM, or None if unknown."""
+        return _fan_rpm(self._nvml, self._handle)
+
+
+def _fan_rpm(nvml, handle) -> float | None:
+    """The speed in RPM of the fastest fan of a card, or None if the driver cannot say.
+
+    Recent drivers can report the real speed of each fan in revolutions per minute.
+    It reads 0 while the fans are stopped, which many cards do at low load and low
+    temperature ("zero-fan mode"): that is a true answer, not a failure.
+    """
+    count = ctypes.c_uint()
+    # An old driver does not have the function at all: ctypes raises AttributeError
+    # when it is looked up, and any non-zero status means "not supported".
+    try:
+        if nvml.nvmlDeviceGetNumFans(handle, ctypes.byref(count)) != 0 or count.value == 0:
+            return None
+        # NVML_STRUCT_VERSION(type, 1): the structure's size, with the version number
+        # in the top byte. The driver refuses a structure whose version it does not know.
+        version = ctypes.sizeof(_NvmlFanSpeedInfo) | (1 << 24)
+        speeds = []
+        for fan in range(count.value):
+            info = _NvmlFanSpeedInfo(version, fan, 0)
+            if nvml.nvmlDeviceGetFanSpeedRPM(handle, ctypes.byref(info)) == 0:
+                speeds.append(info.speed)
+    except AttributeError:
+        return None
+    return float(max(speeds)) if speeds else None
 
 
 def read_afterburner() -> dict[str, float]:
@@ -227,6 +263,42 @@ def read_rtss_fps() -> float | None:
             kernel32.UnmapViewOfFile(view)
     finally:
         kernel32.CloseHandle(mapping)
+
+
+# --- Diagnostics ----------------------------------------------------------------
+
+
+def main() -> None:
+    """Print every reading the machine offers, to find out why a figure is missing.
+
+        python -m usb_dashboard.sensors
+
+    A widget that shows a dash has no reading of the name it looks for. This lists
+    the names Afterburner publishes, what RivaTuner sees and what the NVIDIA driver
+    says, so that a missing figure can be traced to its cause: a program that is not
+    running, a sensor that is not enabled, or a different spelling.
+    """
+    readings = read_afterburner()
+    print("MSI Afterburner (shared memory):")
+    if readings:
+        for name, value in sorted(readings.items()):
+            print(f"  {name}: {value:g}")
+    else:
+        print("  not running, or no reading enabled (start Afterburner, as administrator)")
+    fps = read_rtss_fps()
+    print(f"RivaTuner (frame rate): {'not running or no 3D program' if fps is None else f'{fps:.0f} fps'}")
+    try:
+        gpu = NvidiaGpu()
+    except OSError:
+        print("NVIDIA driver (NVML): not available")
+        return
+    usage, clock, temperature = gpu.read()
+    print(f"NVIDIA driver (NVML): {gpu.name}: usage {usage} %, clock {clock} MHz, "
+          f"temperature {temperature} C, fans {gpu.fan_rpm()} RPM")
+
+
+if __name__ == "__main__":
+    main()
 
 
 # --- Static information ---------------------------------------------------

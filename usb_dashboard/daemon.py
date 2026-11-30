@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING
 from PIL import Image, ImageDraw
 
 from usb_dashboard import config
+from usb_dashboard import history
 from usb_dashboard import layout
 from usb_dashboard.pages import PageSwitcher
 from usb_dashboard.usb_screen import (
@@ -119,8 +120,15 @@ def hotkey_bindings(settings: config.Config,
     The functions only change the page: drawing stays in the main thread, which
     the switcher wakes up.
     """
-    # The configured actions and what each one does to the switcher.
-    actions = {"next_page": switcher.next, "previous_page": switcher.previous}
+    # Imported here, not at the top: the widgets read the colours from the
+    # configuration when they are imported, and this module is imported before the
+    # configuration is loaded (see main).
+    from usb_dashboard.widgets import timer
+
+    # The configured actions and what each one does. The timer actions reach every
+    # timer of the dashboard, whichever page it is on.
+    actions = {"next_page": switcher.next, "previous_page": switcher.previous,
+               "timer_toggle": timer.toggle_all, "timer_reset": timer.reset_all}
     bindings = [(settings.hotkeys[action], function) for action, function in actions.items()
                 if settings.hotkeys.get(action)]
     for index, page in enumerate(settings.pages):
@@ -129,6 +137,41 @@ def hotkey_bindings(settings: config.Config,
             # the last value of the loop for every page.
             bindings.append((page.hotkey, lambda index=index: switcher.go(index)))
     return bindings
+
+
+def page_interval(widgets: list[Widget], default: float) -> float:
+    """The time to wait before the next refresh of a page.
+
+    Usually the default; shorter while a widget of the page needs it (a running
+    timer wants a refresh each second). The shortest request wins.
+    """
+    # Ask every widget of the page: most answer None, and only a running timer asks
+    # for something. The result can only be shorter than the default, never longer.
+    requests = [widget.refresh_seconds() for widget in widgets]
+    return min([default, *[seconds for seconds in requests if seconds is not None]])
+
+
+def start_history(settings: config.Config) -> history.Sampler | None:
+    """Start recording the figures the graphs need, if the configuration has a graph.
+
+    Returns the running sampler, or None when no graph is configured (nothing to
+    record, so no thread). The GPU is added when an NVIDIA driver is there.
+    """
+    # Every page counts: a graph on a hidden page still needs its past, and that is
+    # exactly why recording is done by a thread rather than by the widget.
+    if not any(widget.type == "graph" for page in settings.pages for widget in page.widgets):
+        return None
+    sources = history.default_sources()
+    try:
+        # Imported here: it loads a Windows library, and only graphs need it.
+        from usb_dashboard.sensors import NvidiaGpu
+        gpu = NvidiaGpu()
+        sources["gpu"] = lambda: gpu.read()[0]
+    except OSError:
+        pass  # no NVIDIA card: a GPU graph will say it is collecting data, for ever
+    sampler = history.Sampler(sources)
+    sampler.start()
+    return sampler
 
 
 def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: int,
@@ -185,7 +228,8 @@ def run(dashboard: Dashboard, args, on_connected: Callable[[], None] | None = No
             # Sleep for what is left of the interval, so that the period stays
             # constant whether sending took 50 ms or 2 s. The sleep ends early if
             # a shortcut changes the page, so the key press is answered at once.
-            dashboard.switcher.wait(max(0.0, args.interval - (time.monotonic() - started)))
+            interval = page_interval(dashboard.pages[shown], args.interval)
+            dashboard.switcher.wait(max(0.0, interval - (time.monotonic() - started)))
     finally:
         # Free the serial port even on an error: Windows would otherwise keep it
         # busy until the process exits, and the --wait loop could not reopen it.
@@ -200,6 +244,9 @@ def supervise(dashboard: Dashboard, args) -> None:
     """
     # The last message printed, and whether the screen has worked since: a screen
     # that stays unplugged for an hour must not write 720 identical lines.
+    # A dictionary rather than a plain variable: the inner function below must change
+    # it, and Python would make an assignment to a variable of the enclosing function
+    # create a new local one instead (without a `nonlocal` declaration).
     state = {"last": None}
 
     def connected() -> None:
@@ -289,6 +336,7 @@ def main() -> None:
     # Windows-only, hence imported here: the shortcuts are global, so they work
     # whichever program has the focus. The thread ends with the program.
     from usb_dashboard.hotkey_listener import HotkeyListener
+    start_history(settings)
     bindings = hotkey_bindings(settings, dashboard.switcher)
     if bindings:
         HotkeyListener(bindings).start()

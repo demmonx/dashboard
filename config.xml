@@ -21,6 +21,7 @@
       <widget id="gpu" type="gpu" x="243" y="52">
         <option name="show_frequency">true</option>
         <option name="show_temperature">true</option>
+        <option name="show_fan">true</option>
         <option name="show_fps">true</option>
       </widget>
       <widget id="ram" type="ram" x="5" y="153" />
@@ -37,6 +38,8 @@
   <hotkeys>
     <hotkey action="next_page">ctrl+alt+right</hotkey>
     <hotkey action="previous_page">ctrl+alt+left</hotkey>
+    <hotkey action="timer_toggle" />
+    <hotkey action="timer_reset" />
   </hotkeys>
   <colors>
     <color name="bg">#0a0e11</color>

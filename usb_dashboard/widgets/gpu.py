@@ -1,4 +1,4 @@
-"""GPU card: usage, clock and temperature (NVML), FPS (RTSS).
+"""GPU card: usage, clock, temperature and fans (NVML), FPS (RTSS).
 
 NVIDIA's driver library (NVML) gives accurate readings without any extra
 software. For other brands, the same values are taken from MSI Afterburner if it
@@ -8,6 +8,7 @@ is running. The FPS can only come from RivaTuner (RTSS), which hooks the games.
 from __future__ import annotations
 
 from usb_dashboard.palette import MUTED, SUCCESS, TEXT
+from usb_dashboard.readings import find_reading
 from usb_dashboard.sensors import NvidiaGpu, read_afterburner, read_rtss_fps
 from usb_dashboard.drawing import fmt, maybe, processor_card, temp_color
 
@@ -15,7 +16,7 @@ from .base import Widget
 
 
 class Gpu(Widget):
-    """Same layout as the CPU card, with the frames per second instead of the threads."""
+    """Same layout as the CPU card, with the fan and the frames per second as extra lines."""
 
     type = "gpu"
 
@@ -32,6 +33,9 @@ class Gpu(Widget):
         self.mhz: float | None = None
         self.temp: float | None = None
         self.fps: float | None = None
+        # The fastest fan, in RPM. 0 is a real answer: most cards stop their fans at low
+        # load and temperature ("zero-fan mode"), which is not a fault.
+        self.fan: float | None = None
 
     def update(self) -> None:
         """Read the GPU's figures (NVML, or Afterburner) and the frame rate (RTSS)."""
@@ -41,10 +45,13 @@ class Gpu(Widget):
         self.fps = read_rtss_fps() or afterburner.get("Framerate")
         if self.nvidia:
             self.usage, self.mhz, self.temp = self.nvidia.read()
+            self.fan = self.nvidia.fan_rpm()
         else:  # fall back on Afterburner for other GPUs
             self.usage = afterburner.get("GPU usage")
             self.mhz = afterburner.get("Core clock")
             self.temp = afterburner.get("GPU temperature")
+            # Afterburner's tachometer is in RPM; its "fan speed" is a percentage.
+            self.fan = find_reading(afterburner, ["fan", "tach"], exclude=["cpu"])
 
     def draw(self, draw) -> None:
         """Draw the card from the values read by update()."""
@@ -53,6 +60,7 @@ class Gpu(Widget):
             ("show_frequency", ("FREQ.", maybe(self.mhz, lambda v: f"{fmt(v / 1000, 2)} GHz"), TEXT)),
             ("show_temperature", ("TEMP.", maybe(self.temp, lambda v: f"{v:.0f} °C"),
                                  temp_color(self.temp))),
+            ("show_fan", ("FAN", maybe(self.fan, lambda v: f"{v:,.0f} RPM"), TEXT)),
             # Green only while a game is being measured; grey otherwise.
             ("show_fps", ("FPS", maybe(self.fps, lambda v: f"{v:.0f}"),
                          SUCCESS if self.fps else MUTED)),

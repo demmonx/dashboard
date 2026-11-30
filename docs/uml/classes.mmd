@@ -137,8 +137,23 @@ classDiagram
         +collect()
         +save()
     }
+    class Forecast {
+        +type
+        +answer
+        +city
+        +count
+        +daily
+        +latitude
+        +longitude
+        -_number(text)
+        -_refresh_loop()
+        -_fetch()
+        +columns()
+        +draw(draw)
+    }
     class Gpu {
         +type
+        +fan
         +fps
         +gpu_name
         +mhz
@@ -147,6 +162,21 @@ classDiagram
         +usage
         +update()
         +draw(draw)
+    }
+    class Graph {
+        +type
+        +metric
+        +seconds
+        +values()
+        +draw(draw)
+    }
+    class History {
+        -_clock
+        -_lock
+        -_values
+        +record(metric, value)
+        +series(metric, seconds)
+        +clear()
     }
     class HotkeyListener {
         +bindings
@@ -198,12 +228,16 @@ classDiagram
         -_nvml
         +name
         +read()
+        +fan_rpm()
     }
     class Option {
         +name
         +label
         +kind
         +default
+        +choices
+        +minimum
+        +maximum
     }
     class Page {
         +name
@@ -237,6 +271,14 @@ classDiagram
         -_query
         +read()
     }
+    class Processes {
+        +type
+        +count
+        +rows
+        +sort_by
+        +update()
+        +draw(draw)
+    }
     class Ram {
         +type
         +mts
@@ -244,6 +286,27 @@ classDiagram
         +used
         +update()
         +draw(draw)
+    }
+    class RateMeter {
+        -_last
+    }
+    class Rss {
+        +type
+        +count
+        +feed_title
+        +headlines
+        +refresh
+        +title_option
+        +url
+        -_refresh_loop()
+        +fetch()
+        +draw(draw)
+    }
+    class Sampler {
+        -_halt
+        +sample_once()
+        +run()
+        +stop()
     }
     class Screen {
         +serial
@@ -253,6 +316,34 @@ classDiagram
         +close()
     }
     class ScreenError {
+    }
+    class Stopwatch {
+        -_before
+        -_clock
+        -_lock
+        -_started_at
+        +running()
+        +elapsed()
+        +toggle()
+        +reset()
+    }
+    class Timer {
+        +type
+        -_beeped
+        +beep
+        +countdown
+        +label
+        +total
+        +watch
+        +remaining()
+        +finished()
+        +toggle()
+        +reset()
+        +refresh_seconds()
+        +update()
+        +display_time()
+        +status()
+        +draw(draw)
     }
     class Weather {
         +type
@@ -275,6 +366,7 @@ classDiagram
         +options
         +position
         +size()
+        +refresh_seconds()
         +update()
         +draw(draw)
     }
@@ -292,6 +384,9 @@ classDiagram
         +size
         +options
     }
+    class _NvmlFanSpeedInfo {
+        -_fields_
+    }
     class _NvmlUtilization {
         -_fields_
     }
@@ -302,7 +397,12 @@ classDiagram
     Widget <|-- Clock
     Widget <|-- Cpu
     Widget <|-- Disk
+    Widget <|-- Forecast
     Widget <|-- Gpu
+    Widget <|-- Graph
     Widget <|-- Network
+    Widget <|-- Processes
     Widget <|-- Ram
+    Widget <|-- Rss
+    Widget <|-- Timer
     Widget <|-- Weather

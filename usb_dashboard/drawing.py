@@ -57,6 +57,16 @@ def format_rate(bytes_per_second: float) -> str:
     return f"{bytes_per_second:.0f} B/s"
 
 
+def format_size(size: float) -> str:
+    """Format an amount of memory, e.g. "1.2 GB" (powers of 1024, like Windows)."""
+    for unit, scale in (("GB", 1024 ** 3), ("MB", 1024 ** 2), ("KB", 1024)):
+        if size >= scale:
+            value = size / scale
+            # Same rule as the rates: a decimal only while it adds information.
+            return f"{fmt(value, 1 if value < 100 else 0)} {unit}"
+    return f"{size:.0f} B"
+
+
 # Used everywhere a figure can be missing: `text` is a function that formats the
 # value, called only when there is one.
 def maybe(value: float | None, text) -> str:
@@ -151,7 +161,11 @@ def processor_card(draw, box, title, name, usage, items) -> None:
               fill=MUTED)
     # The bar takes the left half, under the figure; the detail rows the right half.
     bar(draw, x0 + 8, y1 - 10, (x1 - x0) // 2 - 16, usage)
-    rows(draw, x0 + (x1 - x0) // 2, y0 + 42, (x1 - x0) // 2 - 10, items)
+    # Three rows fit at the usual 19-pixel step. A fourth would run past the bottom
+    # edge of the card, so then the rows are packed closer (15 pixels) and start a
+    # little higher: the last one still ends well inside the card.
+    first, step = (y0 + 36, 15) if len(items) > 3 else (y0 + 42, 19)
+    rows(draw, x0 + (x1 - x0) // 2, first, (x1 - x0) // 2 - 10, items, step)
 
 
 def arrow(draw, x: int, y: int, up: bool, color: str) -> None:

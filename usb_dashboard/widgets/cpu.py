@@ -11,6 +11,7 @@ from __future__ import annotations
 import psutil
 
 from usb_dashboard.palette import MUTED, TEXT
+from usb_dashboard.readings import cpu_temperature
 from usb_dashboard.sensors import PerfCounters, read_afterburner
 from usb_dashboard.drawing import fmt, maybe, processor_card, temp_color
 
@@ -69,7 +70,9 @@ class Cpu(Widget):
         self.usage = min(utility, 100.0) if utility is not None else None
         self.mhz = (self.base_mhz * performance / 100
                     if performance is not None and self.base_mhz else None)
-        self.temp = read_afterburner().get("CPU temperature")
+        # Looked up by the words of its name, not by one exact spelling: the program
+        # calls it "CPU temperature" on some machines and "CPU1 temperature" on others.
+        self.temp = cpu_temperature(read_afterburner())
 
     def draw(self, draw) -> None:
         """Draw the card from the values read by update()."""

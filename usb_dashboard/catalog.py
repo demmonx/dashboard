@@ -26,15 +26,26 @@ WIDTH, HEIGHT = 480, 320  # the screen, in landscape
 class Option:
     """A setting of a kind of widget.
 
-    ``kind`` is "bool" (a check box), "text" (a text field) or "timezone" (a
-    list of IANA time zones); ``default`` is a bool for "bool" and a string
-    otherwise.
+    ``kind`` is one of:
+
+    - "bool": a check box; ``default`` is a bool;
+    - "text": a free text field;
+    - "timezone": a list of IANA time zones;
+    - "choice": one value among ``choices`` (a drop-down list in the editor);
+    - "int": a whole number between ``minimum`` and ``maximum`` (a spin box).
+
+    Every kind but "bool" keeps its value as a string, as written in the file; the
+    widgets convert numbers themselves. The configuration checks the values
+    against these rules before anything is drawn or saved.
     """
 
     name: str  # the key in the configuration file and in widget.options
     label: str  # what the editor shows
     kind: str
     default: bool | str
+    choices: tuple[str, ...] = ()  # the allowed values of a "choice" option
+    minimum: int = 0  # the range of an "int" option
+    maximum: int = 0
 
 
 @dataclass(frozen=True)
@@ -71,6 +82,7 @@ TYPES: dict[str, WidgetType] = {t.name: t for t in (
     WidgetType("gpu", "Graphics card", (233, 97), (
         Option("show_frequency", "Frequency", "bool", True),
         Option("show_temperature", "Temperature", "bool", True),
+        Option("show_fan", "Fan speed", "bool", True),
         Option("show_fps", "FPS", "bool", True),
     )),
     WidgetType("ram", "Memory (RAM)", (233, 53)),
@@ -81,6 +93,46 @@ TYPES: dict[str, WidgetType] = {t.name: t for t in (
     WidgetType("audio", "Audio", (471, 68), (
         Option("show_output", "Output", "bool", True),
         Option("show_input", "Input", "bool", True),
+    )),
+    # The kinds below have no place in the default layout: they are added from the
+    # editor, which finds them room. Their sizes reuse the existing widths so that
+    # they line up with the other cards.
+    # A graph has the size of a processor card, so that the two can swap places in
+    # the editor (equal sizes are what makes a swap possible).
+    WidgetType("graph", "History graph", (233, 97), (
+        Option("metric", "Value", "choice", "cpu",
+               choices=("cpu", "gpu", "ram", "net_down", "net_up")),
+        Option("minutes", "Minutes shown", "int", "10", minimum=1, maximum=60),
+    )),
+    # 117 pixels: the title bar and five rows of 18 pixels. "Rows" stops at 5 for that
+    # reason: a sixth would not fit in the card.
+    WidgetType("processes", "Top processes", (233, 117), (
+        Option("sort_by", "Sort by", "choice", "cpu", choices=("cpu", "memory")),
+        Option("count", "Rows", "int", "5", minimum=1, maximum=5),
+    )),
+    # The timer's start/pause and reset are keyboard shortcuts, set in the editor's
+    # Shortcuts tab (see config.HOTKEY_ACTIONS), not options of the widget itself.
+    WidgetType("timer", "Timer", (233, 97), (
+        Option("label", "Label", "text", "Timer"),
+        Option("mode", "Mode", "choice", "countdown", choices=("countdown", "stopwatch")),
+        Option("minutes", "Countdown minutes", "int", "25", minimum=1, maximum=600),
+        Option("beep", "Beep when done", "bool", True),
+    )),
+    # Full width: a forecast is a row of columns, and six of them need the room.
+    WidgetType("forecast", "Forecast", (471, 68), (
+        Option("city", "City", "text", "London"),
+        Option("latitude", "Latitude", "text", "51.5074"),
+        Option("longitude", "Longitude", "text", "-0.1278"),
+        Option("mode", "Forecast", "choice", "hourly", choices=("hourly", "daily")),
+        Option("count", "Columns", "int", "6", minimum=2, maximum=8),
+    )),
+    # Full width too, since headlines are long. Five lines of 15 pixels fill the card.
+    WidgetType("rss", "News feed", (471, 100), (
+        Option("url", "Feed address", "text", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+        # Empty: the feed's own title is shown.
+        Option("title", "Title", "text", ""),
+        Option("count", "Headlines", "int", "5", minimum=1, maximum=5),
+        Option("refresh_minutes", "Refresh (minutes)", "int", "15", minimum=1, maximum=1440),
     )),
 )}
 

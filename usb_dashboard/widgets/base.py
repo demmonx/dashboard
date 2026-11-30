@@ -39,6 +39,15 @@ class Widget:
         """Width and height in pixels; fixed for a kind, see catalog.py."""
         return catalog.TYPES[self.type].size
 
+    def refresh_seconds(self) -> float | None:
+        """How often the widget needs redrawing, if more often than usual; None if not.
+
+        The daemon refreshes every few seconds, which suits figures that change
+        slowly. A running timer shows seconds: it asks for one refresh a second, and
+        only while it runs, since every refresh costs time on the slow serial link.
+        """
+        return None
+
     def update(self) -> None:
         """Read fresh data. Called once per refresh, before draw()."""
 

@@ -373,6 +373,7 @@ class GpuTest(unittest.TestCase):
         card = mock.Mock()
         card.name = "RTX Test"
         card.read.return_value = (30.0, 1500.0, 55.0)
+        card.fan_rpm.return_value = 1450.0
         build = mock.Mock(return_value=card) if nvidia else mock.Mock(side_effect=OSError)
         with mock.patch.object(gpu, "NvidiaGpu", build):
             widget = gpu.Gpu(options("gpu", **changes))
@@ -406,7 +407,7 @@ class GpuTest(unittest.TestCase):
         """Name, usage and the three lines."""
         _, texts = paint(self.make())
         self.assertEqual(texts, ["GPU", "RTX Test", "30", "%", "USAGE", "FREQ.", "1.50 GHz",
-                                 "TEMP.", "55 °C", "FPS", "144"])
+                                 "TEMP.", "55 °C", "FAN", "1,450 RPM", "FPS", "144"])
 
     def test_no_game_means_a_dash_for_fps(self):
         """Outside games there is no frame rate."""
@@ -417,6 +418,36 @@ class GpuTest(unittest.TestCase):
         """The FPS line can be turned off."""
         _, texts = paint(self.make(show_fps=False))
         self.assertNotIn("FPS", texts)
+
+    def test_the_fan_speed_comes_from_the_driver(self):
+        """The card's fans are read from the NVIDIA driver, with nothing else to install."""
+        self.assertEqual(self.make().fan, 1450.0)
+
+    def test_a_stopped_fan_reads_zero(self):
+        """Zero-fan mode is a real answer: 0 RPM, not a missing value."""
+        widget = self.make()
+        widget.nvidia.fan_rpm.return_value = 0.0
+        with mock.patch.object(gpu, "read_afterburner", return_value={}), \
+                mock.patch.object(gpu, "read_rtss_fps", return_value=None):
+            widget.update()
+        self.assertEqual(widget.fan, 0.0)
+        self.assertIn("0 RPM", paint(widget)[1])
+
+    def test_without_nvidia_afterburners_tachometer_is_used(self):
+        """Other cards fall back on Afterburner's tachometer (RPM), not its percentage."""
+        widget = self.make(nvidia=False, afterburner={"Fan tachometer": 900.0, "Fan speed": 40.0})
+        self.assertEqual(widget.fan, 900.0)
+
+    def test_the_fan_is_a_dash_when_unknown(self):
+        """No driver fan reading and no tachometer: a dash."""
+        widget = self.make(nvidia=False)
+        self.assertIsNone(widget.fan)
+        self.assertIn("—", paint(widget)[1])
+
+    def test_the_fan_line_can_be_hidden(self):
+        """The fan line can be turned off, which gives the card its three lines back."""
+        texts = paint(self.make(show_fan=False))[1]
+        self.assertNotIn("FAN", texts)
 
 
 class FakeDevice:
@@ -605,16 +636,6 @@ class WeatherTest(unittest.TestCase):
         delay = self.run_loop(widget, _fetch=mock.Mock(side_effect=OSError))
         self.assertEqual(delay, weather.WEATHER_SECONDS)
         self.assertEqual(widget.temperature, 12.0)
-
-    def test_get_json_decodes_the_answer(self):
-        """_get_json() reads the answer of a URL as JSON, with a user agent."""
-        response = mock.MagicMock()
-        response.__enter__.return_value.read.return_value = b'{"a": 1}'
-        with mock.patch.object(weather.urllib.request, "urlopen",
-                               return_value=response) as opened:
-            self.assertEqual(weather._get_json("http://example.test"), {"a": 1})
-        request = opened.call_args[0][0]
-        self.assertEqual(request.get_header("User-agent"), "usb-dashboard/1.0")
 
     def test_draws_the_weather(self):
         """Temperature, sky, then the city with humidity and wind."""

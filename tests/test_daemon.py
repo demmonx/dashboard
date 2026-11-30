@@ -35,6 +35,10 @@ class FakeWidget:
     def update(self):
         self.updates += 1
 
+    def refresh_seconds(self):
+        """No special refresh rate."""
+        return None
+
     def draw(self, draw):
         draw.rectangle((0, 0, self.size[0] - 1, self.size[1] - 1), fill=self.color)
 
@@ -364,6 +368,11 @@ class MainTest(unittest.TestCase):
             self.run_main("--wait")
 
 
+# The supervisor's whole point is to survive failures, so each kind of failure gets
+# a test: a screen error, a Windows error, a bug, and the way each is reported.
+# run() is replaced by a function that raises what the test wants, then Ctrl+C to end.
+
+
 class SuperviseTest(unittest.TestCase):
     """supervise(): the daemon never gives up, and says what happens."""
 
@@ -441,6 +450,8 @@ class SuperviseTest(unittest.TestCase):
                 daemon.supervise(self.dashboard, self.args)
 
 
+# These widgets fail on purpose, in update() or in draw(), to check that one broken
+# widget leaves its area empty without disturbing the rest of the screen.
 class BrokenWidget(FakeWidget):
     """A widget that fails when updated or drawn."""
 
@@ -542,6 +553,127 @@ class LogOptionTest(unittest.TestCase):
                 daemon.main()
                 sys.stdout.close()
             self.assertIn("dashboard starting", log.read_text(encoding="utf-8"))
+
+
+
+
+# A page's refresh rate is the shortest one any of its widgets asks for. These
+# widgets ask for a rate of our choosing, which is all that is needed to test the
+# rule, without involving a real timer.
+class TimedWidget(FakeWidget):
+    """A widget that asks for a given refresh rate."""
+
+    def __init__(self, seconds):
+        super().__init__()
+        self.seconds = seconds
+
+    def refresh_seconds(self):
+        """The rate this widget wants."""
+        return self.seconds
+
+
+class PageIntervalTest(unittest.TestCase):
+    """page_interval(): how long to wait before the next refresh."""
+
+    def test_the_default_without_requests(self):
+        """Ordinary widgets leave the daemon's interval alone."""
+        self.assertEqual(daemon.page_interval([FakeWidget()], 5.0), 5.0)
+
+    def test_a_widget_can_ask_for_faster_refreshes(self):
+        """A running timer wants one refresh a second."""
+        self.assertEqual(daemon.page_interval([FakeWidget(), TimedWidget(1.0)], 5.0), 1.0)
+
+    def test_the_shortest_request_wins(self):
+        """With several requests, the fastest one is used."""
+        widgets = [TimedWidget(2.0), TimedWidget(0.5), TimedWidget(None)]
+        self.assertEqual(daemon.page_interval(widgets, 5.0), 0.5)
+
+    def test_a_slow_request_never_slows_the_dashboard_down(self):
+        """A widget cannot make the refresh slower than the daemon's interval."""
+        self.assertEqual(daemon.page_interval([TimedWidget(30.0)], 5.0), 5.0)
+
+    def test_no_widgets(self):
+        """An empty page uses the default."""
+        self.assertEqual(daemon.page_interval([], 5.0), 5.0)
+
+    def test_run_waits_the_page_interval(self):
+        """The loop sleeps the shorter time the page asks for."""
+        screen = mock.MagicMock()
+        dashboard = daemon.Dashboard([[TimedWidget(1.0)]], [[(0, 10)]], PageSwitcher(1), "black")
+        args = SimpleNamespace(port="COM9", brightness=50, interval=5.0, full=False)
+        with mock.patch.object(daemon, "Screen", return_value=screen), \
+                mock.patch("sys.stdout", io.StringIO()), \
+                mock.patch.object(dashboard.switcher, "wait", side_effect=StopRun) as wait:
+            with self.assertRaises(StopRun):
+                daemon.run(dashboard, args)
+        self.assertLessEqual(wait.call_args[0][0], 1.0)
+
+
+# The sampler thread and the NVIDIA reader are both replaced: what is tested is the
+# decision (start a sampler only if a graph exists, add a GPU source only if a card
+# is there), not the threads or the driver.
+
+
+class StartHistoryTest(unittest.TestCase):
+    """start_history(): record figures only when a graph needs them."""
+
+    def settings(self, *kinds):
+        """A configuration with one widget of each given kind, on separate pages."""
+        return Config(pages=[Page(f"p{i}", [WidgetConfig("w", kind, 0, 0)])
+                             for i, kind in enumerate(kinds)])
+
+    def test_no_graph_no_thread(self):
+        """Without a graph there is nothing to record."""
+        with mock.patch.object(daemon.history, "Sampler") as sampler:
+            self.assertIsNone(daemon.start_history(self.settings("clock", "ram")))
+        sampler.assert_not_called()
+
+    def test_a_graph_on_any_page_starts_the_sampler(self):
+        """A graph on the second page counts: it records while the first is shown."""
+        with mock.patch.object(daemon.history, "default_sources", return_value={"cpu": lambda: 1}), \
+                mock.patch.object(daemon.history, "Sampler") as sampler, \
+                mock.patch("usb_dashboard.sensors.NvidiaGpu", side_effect=OSError):
+            result = daemon.start_history(self.settings("clock", "graph"))
+        sampler.return_value.start.assert_called_once()
+        self.assertIs(result, sampler.return_value)
+
+    def test_the_gpu_source_is_added_with_an_nvidia_card(self):
+        """With a driver, a GPU source reads the card's usage."""
+        card = mock.Mock()
+        card.read.return_value = (37.0, 1500.0, 50.0)
+        with mock.patch.object(daemon.history, "default_sources", return_value={}), \
+                mock.patch.object(daemon.history, "Sampler") as sampler, \
+                mock.patch("usb_dashboard.sensors.NvidiaGpu", return_value=card):
+            daemon.start_history(self.settings("graph"))
+        sources = sampler.call_args[0][0]
+        self.assertEqual(sources["gpu"](), 37.0)
+
+    def test_without_an_nvidia_card_there_is_no_gpu_source(self):
+        """No driver: the GPU graph stays empty, the others work."""
+        with mock.patch.object(daemon.history, "default_sources", return_value={}), \
+                mock.patch.object(daemon.history, "Sampler") as sampler, \
+                mock.patch("usb_dashboard.sensors.NvidiaGpu", side_effect=OSError):
+            daemon.start_history(self.settings("graph"))
+        self.assertNotIn("gpu", sampler.call_args[0][0])
+
+
+class TimerShortcutsTest(unittest.TestCase):
+    """The timer actions are bound like the page ones."""
+
+    def test_the_timer_shortcuts_call_the_timer_functions(self):
+        """A configured shortcut starts/pauses or resets every timer."""
+        from usb_dashboard.widgets import timer
+        settings = Config(hotkeys={"next_page": "", "previous_page": "",
+                                   "timer_toggle": "ctrl+alt+t", "timer_reset": "ctrl+alt+r"})
+        bindings = dict(daemon.hotkey_bindings(settings, PageSwitcher(1)))
+        self.assertEqual(set(bindings), {"ctrl+alt+t", "ctrl+alt+r"})
+        self.assertIs(bindings["ctrl+alt+t"], timer.toggle_all)
+        self.assertIs(bindings["ctrl+alt+r"], timer.reset_all)
+
+    def test_timer_shortcuts_are_off_by_default(self):
+        """Not everybody has a timer, and a default combination could clash."""
+        bindings = daemon.hotkey_bindings(Config(), PageSwitcher(1))
+        self.assertEqual([text for text, _ in bindings], ["ctrl+alt+right", "ctrl+alt+left"])
 
 
 if __name__ == "__main__":

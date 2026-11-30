@@ -8,14 +8,13 @@ known weather on the screen.
 
 from __future__ import annotations
 
-import json
 import threading
 import time
-import urllib.parse
-import urllib.request
 
 from usb_dashboard.drawing import fit, fmt, get_font, maybe
 from usb_dashboard.palette import ACCENT, CYAN, MUTED, TEXT
+from usb_dashboard.web import get_json as _get_json
+from usb_dashboard.web import locate_city
 
 from .base import Widget
 
@@ -28,8 +27,6 @@ FORECAST_URL = (
     "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
     "&timezone=auto"
 )
-GEOCODING_URL = ("https://geocoding-api.open-meteo.com/v1/search"
-                 "?name={name}&count=1&language=en")
 
 # WMO weather codes used by Open-Meteo -> label.
 WEATHER_LABELS = {
@@ -44,17 +41,6 @@ WEATHER_LABELS = {
     85: "Snow showers", 86: "Snow showers",
     95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail",
 }
-
-
-def _get_json(url: str) -> dict:
-    """Fetch a URL and decode its JSON answer; raises OSError on network trouble."""
-    # Identify ourselves politely: public APIs ask for it, and some block the
-    # default Python user agent.
-    request = urllib.request.Request(url, headers={"User-Agent": "usb-dashboard/1.0"})
-    # A timeout, or a stalled connection would keep the thread (not the screen)
-    # waiting forever.
-    with urllib.request.urlopen(request, timeout=15) as response:
-        return json.loads(response.read())
 
 
 class Weather(Widget):
@@ -101,9 +87,9 @@ class Weather(Widget):
 
     def _locate(self) -> None:
         """Find the city's coordinates from its name."""
-        url = GEOCODING_URL.format(name=urllib.parse.quote(self.city))
-        place = _get_json(url)["results"][0]  # KeyError if the city is unknown
-        self.latitude, self.longitude = place["latitude"], place["longitude"]
+        # KeyError if the city is unknown. The download function is passed in so that
+        # this module's name for it (which the tests replace) is the one used.
+        self.latitude, self.longitude = locate_city(self.city, fetch=_get_json)
 
     def _fetch(self) -> None:
         """Ask for the current weather at the city's coordinates."""

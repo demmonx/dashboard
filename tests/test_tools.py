@@ -173,6 +173,11 @@ class UmlTest(unittest.TestCase):
 
 
 
+# The checks run other programs (the test runner, coverage). Those are replaced by
+# fakes that return a chosen exit status: running them for real from inside a test
+# would start the whole test suite again, for ever.
+
+
 class CheckTestsStepTest(unittest.TestCase):
     """check_tests(): runs the unit tests under coverage, then checks the threshold."""
 
@@ -198,6 +203,11 @@ class CheckTestsStepTest(unittest.TestCase):
         with self.completed(0, 2):
             errors = check_rules.check_tests()
         self.assertIn(str(check_rules.MIN_COVERAGE), errors[0])
+
+
+# main() is tested with fake checks, so what is verified is its own job: running the
+# selected ones, printing every problem, cutting very long lists, and the exit status
+# that the pre-commit hook relies on to block a commit.
 
 
 class RulesMainTest(unittest.TestCase):

@@ -19,13 +19,41 @@ time zones, the weather of two cities, two drives...).
 | `clock` | time and date | time zone, date |
 | `weather` | weather of a city (Open-Meteo) | city, latitude, longitude, humidity and wind |
 | `cpu` | usage, frequency, temperature, threads | which lines |
-| `gpu` | usage, frequency, temperature, FPS | which lines |
+| `gpu` | usage, frequency, temperature, fan speed, FPS | which lines |
 | `ram` | memory used | |
 | `disk` | usage of a drive, read/write rates | drive letter |
 | `network` | download and upload rates | |
 | `audio` | default output and input devices | output, input |
+| `graph` | a curve of the last minutes of CPU, GPU, RAM or network traffic | value, minutes (1-60) |
+| `processes` | the programs using the most CPU or memory | sort by, rows (1-5) |
+| `timer` | a countdown or a stopwatch, driven by shortcuts | label, mode, minutes, beep |
+| `forecast` | the next hours or days of a city (Open-Meteo) | city, latitude, longitude, hourly/daily, columns |
+| `rss` | the latest headlines of an RSS or Atom feed | feed address, title, headlines, refresh |
 
-Without latitude and longitude, the weather's city is looked up by name.
+Without latitude and longitude, the city of the weather and forecast widgets is looked
+up by name. The last five kinds (graph to rss) are not in the default layout: add them from
+the editor, which finds them room.
+
+Details worth knowing:
+
+- **GPU fan**: read from the NVIDIA driver, with nothing else to install. 0 RPM is
+  normal at idle: most cards stop their fans at low load and temperature.
+  `python -m usb_dashboard.sensors` lists every reading the machine offers, to
+  find out why a figure is missing (the CPU temperature needs MSI Afterburner to
+  be running, for instance).
+- **History graph**: the figures are recorded all the time by a background thread
+  (one value every 5 seconds, the last hour is kept), so the curve has no holes when
+  its page is not on screen. The thread only runs if the configuration has a graph.
+  The GPU needs an NVIDIA driver.
+- **Top processes**: programs are grouped by name (a browser's dozens of processes are
+  one line); the CPU share is of the whole machine, like Task Manager.
+- **Timer**: start/pause and reset are global shortcuts, set in the editor's
+  Shortcuts tab (empty by default, so that they cannot clash with your programs).
+  They act on every timer. While a timer runs, its page refreshes every second
+  instead of every 5; in countdown mode it beeps once at zero (option).
+- **News feed**: only `http` and `https` addresses are accepted, the download is
+  limited to 1 MB, and feeds that declare XML entities are refused (a protection
+  against a classic denial-of-service trick). Only the titles are shown.
 
 ## Pages
 
@@ -73,6 +101,18 @@ console window, 15 seconds after logon, and restarts the daemon if it crashes.
 Extra options go after `install`, for example `install --brightness 80`. With no
 console, messages and errors are written to `%LOCALAPPDATA%\usb-dashboard\daemon.log`
 (the daemon's `--log` option). Run `install` again after moving the project folder.
+
+To control the daemon once it is installed, use the PowerShell script (no administrator
+rights needed):
+
+    .\tools\daemon.ps1 status              # task, process, screen state, last log lines
+    .\tools\daemon.ps1 restart             # after changing the configuration
+    .\tools\daemon.ps1 stop                # stop it (also a copy started by hand)
+    .\tools\daemon.ps1 start
+    .\tools\daemon.ps1 logs -Follow        # watch the log (-Lines 50 for more)
+    .\tools\daemon.ps1 install             # same as: python -m usb_dashboard.autostart install
+    .\tools\daemon.ps1 uninstall
+    .\tools\daemon.ps1 help
 
 Only one program can use the screen and the shortcuts: stop a daemon started by hand
 before the task starts, and close UsbMonitor (35inchENG), which may also start with
@@ -135,7 +175,7 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
     drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
     palette.py          colours
 tests/                  unit tests (python -m unittest discover -s tests -t .)
-tools/                  rule checks and UML generator (see Development rules)
+tools/                  rule checks, UML generator, daemon.ps1 (control the start-up daemon)
 docs/uml/               generated UML diagrams (Mermaid)
 ```
 
