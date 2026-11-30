@@ -1,5 +1,6 @@
 ﻿"""Tests of the daemon's logic, with fake widgets and a fake screen."""
 
+import io
 import sys
 import tempfile
 import unittest
@@ -24,6 +25,7 @@ class FakeWidget:
     """A widget that fills its rectangle with a colour that can be changed."""
 
     size = (20, 10)
+    id = "fake"
 
     def __init__(self, color="red", position=(0, 0)):
         self.color = color
@@ -197,6 +199,10 @@ class RunTest(unittest.TestCase):
         self.dashboard = daemon.Dashboard([[FakeWidget("red")]], [[(0, 10)]],
                                           PageSwitcher(1), "black")
         self.args = SimpleNamespace(port="COM9", brightness=40, interval=5.0, full=False)
+        # run() logs "screen connected": keep that out of the test run's output.
+        output = mock.patch("sys.stdout", io.StringIO())
+        output.start()
+        self.addCleanup(output.stop)
 
     def run_until(self, *waits):
         """Run with a wait() that returns the given values, then stops the loop."""
@@ -333,25 +339,188 @@ class MainTest(unittest.TestCase):
             self.run_main()
         listener.return_value.start.assert_not_called()
 
-    def test_a_screen_error_ends_the_program_without_wait(self):
-        """Without --wait the first screen error is fatal."""
+    def test_a_screen_error_ends_the_program_with_no_retry(self):
+        """--no-retry restores the old behaviour: the first screen error is fatal."""
         self.start_listener()
         with mock.patch.object(daemon, "run", side_effect=daemon.ScreenError("no screen")):
             with self.assertRaises(daemon.ScreenError):
-                self.run_main()
+                self.run_main("--no-retry")
 
-    def test_wait_retries_until_the_screen_is_there(self):
-        """With --wait a missing screen is retried after a pause."""
+    def test_screen_errors_are_retried_by_default(self):
+        """A missing, busy or unplugged screen is retried after a pause, without any option."""
         self.start_listener()
         outcomes = [daemon.ScreenError("no screen"), daemon.SerialException("unplugged"),
                     KeyboardInterrupt]
-        with mock.patch.object(daemon, "run", side_effect=outcomes) as run:
-            self.run_main("--wait")
+        with mock.patch.object(daemon, "run", side_effect=outcomes) as run, \
+                mock.patch("sys.stdout", io.StringIO()):
+            self.run_main()
         self.assertEqual(run.call_count, 3)
-        self.assertEqual(self.sleep.call_args_list,
-                         [mock.call(daemon.WAIT_SECONDS)] * 2)
+        self.assertEqual(self.sleep.call_args_list, [mock.call(daemon.WAIT_SECONDS)] * 2)
+
+    def test_the_wait_option_is_still_accepted(self):
+        """--wait is kept for the start-up task installed by older versions."""
+        self.start_listener()
+        with mock.patch.object(daemon, "run", side_effect=KeyboardInterrupt):
+            self.run_main("--wait")
 
 
+class SuperviseTest(unittest.TestCase):
+    """supervise(): the daemon never gives up, and says what happens."""
+
+    def setUp(self):
+        """A dashboard, the daemon's options, no real sleeping and captured messages."""
+        self.dashboard = daemon.Dashboard([[FakeWidget()]], [[(0, 10)]], PageSwitcher(1), "black")
+        self.args = SimpleNamespace(no_retry=False)
+        self.output = io.StringIO()
+        for patcher in (mock.patch.object(daemon.time, "sleep"),
+                        mock.patch("sys.stdout", self.output)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def supervise(self, *outcomes):
+        """Run supervise() with run() giving these outcomes, then stop with Ctrl+C."""
+        with mock.patch.object(daemon, "run",
+                               side_effect=[*outcomes, KeyboardInterrupt]) as run:
+            with self.assertRaises(KeyboardInterrupt):
+                daemon.supervise(self.dashboard, self.args)
+        return run
+
+    def test_the_same_failure_is_logged_once(self):
+        """A screen that stays unplugged for an hour must not fill the log."""
+        self.supervise(*[daemon.ScreenError("busy")] * 5)
+        self.assertEqual(self.output.getvalue().count("screen unavailable: busy"), 1)
+
+    def test_a_different_failure_is_logged_again(self):
+        """A change of message is news."""
+        self.supervise(daemon.ScreenError("busy"), OSError("gone"))
+        self.assertIn("busy", self.output.getvalue())
+        self.assertIn("gone", self.output.getvalue())
+
+    def test_a_failure_after_a_working_connection_is_logged_again(self):
+        """Once the screen has worked, the same message is news again."""
+        calls = []
+
+        def fake(dashboard, args, on_connected=None):
+            """First call fails; the second connects, then fails with the same message."""
+            calls.append(1)
+            if len(calls) == 1:
+                raise daemon.SerialException("write failed")
+            if len(calls) == 2:
+                on_connected()
+                raise daemon.SerialException("write failed")
+            raise KeyboardInterrupt
+
+        with mock.patch.object(daemon, "run", side_effect=fake):
+            with self.assertRaises(KeyboardInterrupt):
+                daemon.supervise(self.dashboard, self.args)
+        self.assertEqual(self.output.getvalue().count("screen unavailable: write failed"), 2)
+
+    def test_windows_errors_are_retried_too(self):
+        """A vanished USB device can raise PermissionError rather than SerialException."""
+        run = self.supervise(PermissionError("access denied"))
+        self.assertEqual(run.call_count, 2)
+
+    def test_a_bug_does_not_kill_the_daemon(self):
+        """An unexpected error is logged with its traceback, then the daemon restarts."""
+        run = self.supervise(ZeroDivisionError("oops"))
+        self.assertEqual(run.call_count, 2)
+        self.assertIn("unexpected error", self.output.getvalue())
+        self.assertIn("ZeroDivisionError", self.output.getvalue())
+
+    def test_it_pauses_between_attempts(self):
+        """A failing screen is not hammered in a tight loop."""
+        self.supervise(daemon.ScreenError("busy"), daemon.ScreenError("busy"))
+        self.assertEqual(daemon.time.sleep.call_args_list, [mock.call(daemon.WAIT_SECONDS)] * 2)
+
+    def test_no_retry_lets_every_kind_of_error_through(self):
+        """--no-retry: screen errors, OS errors and bugs all propagate."""
+        self.args.no_retry = True
+        for error in (daemon.ScreenError("x"), OSError("x"), ValueError("x")):
+            with mock.patch.object(daemon, "run", side_effect=error), \
+                    self.assertRaises(type(error)):
+                daemon.supervise(self.dashboard, self.args)
+
+
+class BrokenWidget(FakeWidget):
+    """A widget that fails when updated or drawn."""
+
+    def __init__(self, where, widget_id="broken"):
+        super().__init__("red", (0, 0))
+        self.id = widget_id
+        self.where = where
+
+    def update(self):
+        if self.where == "update":
+            raise RuntimeError("sensor exploded")
+
+    def draw(self, draw):
+        if self.where == "draw":
+            raise ValueError("cannot draw")
+        super().draw(draw)
+
+
+class WidgetFailureTest(unittest.TestCase):
+    """render(): one failing widget must not take the others down."""
+
+    def setUp(self):
+        """Forget earlier reports and capture the messages."""
+        daemon._reported_errors.clear()
+        self.output = io.StringIO()
+        patcher = mock.patch("sys.stdout", self.output)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_other_widgets_are_still_drawn(self):
+        """A widget that fails in update() leaves an empty area; its neighbour is drawn."""
+        healthy = FakeWidget("blue", position=(100, 0))
+        image = daemon.render([BrokenWidget("update"), healthy], "black")
+        self.assertEqual(image.getpixel((5, 5)), (0, 0, 0))  # the broken widget's area
+        self.assertEqual(image.getpixel((105, 5)), (0, 0, 255))  # the healthy one
+
+    def test_a_failure_while_drawing_is_survived_too(self):
+        """A failure in draw() is handled like one in update()."""
+        image = daemon.render([BrokenWidget("draw")], "black")
+        self.assertEqual(image.getpixel((5, 5)), (0, 0, 0))
+
+    def test_the_failure_is_reported_once(self):
+        """A widget that fails at every refresh must not flood the log."""
+        broken = BrokenWidget("update")
+        for _ in range(3):
+            daemon.render([broken], "black")
+        self.assertEqual(self.output.getvalue().count("sensor exploded"), 1)
+
+    def test_the_report_names_the_widget_and_the_error(self):
+        """The message says which widget failed, and why."""
+        daemon.render([BrokenWidget("draw", "weather2")], "black")
+        self.assertIn("'weather2'", self.output.getvalue())
+        self.assertIn("ValueError: cannot draw", self.output.getvalue())
+
+    def test_a_new_kind_of_failure_is_reported_again(self):
+        """A different error from the same widget is news."""
+        broken = BrokenWidget("update")
+        daemon.render([broken], "black")
+        broken.where = "draw"
+        daemon.render([broken], "black")
+        self.assertIn("sensor exploded", self.output.getvalue())
+        self.assertIn("cannot draw", self.output.getvalue())
+
+
+class RunAnnouncesTest(unittest.TestCase):
+    """run() tells the supervisor, and the log, when the screen works."""
+
+    def test_connection_is_announced_after_the_first_picture(self):
+        """on_connected is called once, after the first picture went through."""
+        screen = mock.MagicMock()
+        dashboard = daemon.Dashboard([[FakeWidget()]], [[(0, 10)]], PageSwitcher(1), "black")
+        args = SimpleNamespace(port="COM7", brightness=50, interval=5.0, full=False)
+        calls, output = [], io.StringIO()
+        with mock.patch.object(daemon, "Screen", return_value=screen), \
+                mock.patch("sys.stdout", output), \
+                mock.patch.object(dashboard.switcher, "wait", side_effect=StopRun):
+            with self.assertRaises(StopRun):
+                daemon.run(dashboard, args, on_connected=lambda: calls.append(screen.show.call_count))
+        self.assertEqual(calls, [1])  # called after exactly one picture was sent
+        self.assertIn("screen connected on COM7", output.getvalue())
 
 
 class LogOptionTest(unittest.TestCase):

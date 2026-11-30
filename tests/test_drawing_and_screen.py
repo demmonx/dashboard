@@ -148,6 +148,25 @@ class ScreenTest(unittest.TestCase):
         screen.close()
         port.close.assert_called_once()
 
+    def test_the_port_is_released_when_the_first_command_fails(self):
+        """A port opened by a constructor that then fails must not stay open.
+
+        Otherwise every retry is refused by our own leftover connection.
+        """
+        port = mock.Mock()
+        port.write.side_effect = usb_screen.serial.SerialException("unplugged")
+        with mock.patch.object(usb_screen.serial, "Serial", return_value=port):
+            with self.assertRaises(usb_screen.serial.SerialException):
+                usb_screen.Screen("COM9")
+        port.close.assert_called_once()
+
+    def test_closing_a_dead_port_does_not_raise(self):
+        """Closing the port of an unplugged screen can fail: that must stay silent."""
+        screen, port = self.make_screen()
+        for error in (OSError("gone"), usb_screen.serial.SerialException("gone")):
+            port.close.side_effect = error
+            screen.close()  # does not raise
+
     def test_busy_port_raises_a_screen_error(self):
         """A port that cannot be opened is reported as a ScreenError with a hint."""
         with mock.patch.object(usb_screen.serial, "Serial",

@@ -120,7 +120,15 @@ class Screen:
                 f"Cannot open {port}: {error}\n"
                 "Close UsbMonitor (35inchENG) if it is running."
             ) from error
-        self.set_orientation()
+        try:
+            self.set_orientation()
+        except BaseException:
+            # The port is open at this point, and the caller never gets a Screen to
+            # close (the constructor failed). Without this, the handle would stay
+            # open until garbage collection, and every retry would be refused with
+            # "access denied" by our own leftover connection.
+            self.close()
+            raise
 
     def set_orientation(self) -> None:
         """Use the screen in landscape, 480 x 320.
@@ -163,8 +171,16 @@ class Screen:
         self.serial.flush()
 
     def close(self) -> None:
-        """Release the port so that another program (or a new Screen) can use it."""
-        self.serial.close()
+        """Release the port so that another program (or a new Screen) can use it.
+
+        Never raises: closing the port of a screen that was just unplugged can fail,
+        and that failure must not hide the error that made us close it, nor stop
+        the daemon from trying again.
+        """
+        try:
+            self.serial.close()
+        except (OSError, serial.SerialException):
+            pass  # already gone: the goal (a released port) is reached anyway
 
 
 # --- Image helpers --------------------------------------------------------

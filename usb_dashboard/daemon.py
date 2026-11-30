@@ -13,6 +13,12 @@ full-screen image; the parts of that image that differ from the previous refresh
 are sent to the screen. Sending is the slow step (the serial link takes about
 2.5 s for a full screen), hence the effort to send as little as possible.
 
+The daemon is meant to run for weeks, so it never gives up: if the screen is
+unplugged, busy or stops answering, or if something unexpected goes wrong, it says
+so in its log and tries again every few seconds (see supervise). Only Ctrl+C (or a
+configuration error at start-up) ends it. --no-retry restores the old behaviour of
+stopping at the first error, which is handy when debugging.
+
 The dashboard can have several pages. Global keyboard shortcuts (see
 hotkey_listener.py) change the page; the main loop then wakes up at once and
 shows the new page without waiting for the next refresh. Only the page on screen
@@ -26,6 +32,7 @@ from __future__ import annotations
 import argparse
 import sys
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 from collections.abc import Callable
@@ -55,7 +62,20 @@ if TYPE_CHECKING:
 # Five seconds is a compromise: often enough that a usage figure feels live, and
 # rare enough that the serial link (the bottleneck) is mostly idle.
 REFRESH_SECONDS = 5.0
-WAIT_SECONDS = 10  # between two attempts to open the screen, with --wait
+WAIT_SECONDS = 5  # between two attempts to open the screen again
+
+# Widgets whose failure has already been reported, so that a widget that fails at every
+# refresh (every 5 seconds, for days) fills the log with one line, not thousands.
+_reported_errors: set[tuple[str, str]] = set()
+
+
+def log(message: str) -> None:
+    """Print a timestamped line, flushed at once.
+
+    Flushed because the daemon often runs with its output in a file (--log) and a
+    message that sits in a buffer is lost if the process dies right after.
+    """
+    print(f"{datetime.now():%Y-%m-%d %H:%M:%S} {message}", flush=True)
 
 
 @dataclass
@@ -72,11 +92,22 @@ def render(widgets: list[Widget], background: str) -> Image.Image:
     """Read fresh data, draw each widget in its own image and place it on the screen."""
     image = Image.new("RGB", (WIDTH, HEIGHT), background)
     for widget in widgets:
-        widget.update()
-        # Each widget draws with (0, 0) at its own corner and cannot paint outside
-        # its rectangle, which is what lets the user move widgets around freely.
-        piece = Image.new("RGB", widget.size, background)
-        widget.draw(ImageDraw.Draw(piece))
+        # One broken widget (a sensor that raises, a library that misbehaves) must
+        # not take the whole dashboard down: its area stays empty and the others
+        # keep working. The error is reported once, so that it can be fixed.
+        try:
+            widget.update()
+            # Each widget draws with (0, 0) at its own corner and cannot paint
+            # outside its rectangle, which is what lets the user move widgets
+            # around freely.
+            piece = Image.new("RGB", widget.size, background)
+            widget.draw(ImageDraw.Draw(piece))
+        except Exception as error:  # noqa: BLE001  (any failure of any widget)
+            key = (widget.id, f"{type(error).__name__}: {error}")
+            if key not in _reported_errors:
+                _reported_errors.add(key)
+                log(f"widget {widget.id!r} failed: {key[1]} (its area stays empty)")
+            continue
         image.paste(piece, widget.position)
     return image
 
@@ -124,13 +155,16 @@ def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: 
     return image, index
 
 
-def run(dashboard: Dashboard, args) -> None:
+def run(dashboard: Dashboard, args, on_connected: Callable[[], None] | None = None) -> None:
     """Open the screen and update it until an error occurs.
 
     `args` carries the command-line options (port, brightness...). It only returns
-    by raising: an unplugged screen gives a SerialException.
+    by raising: an unplugged screen gives a SerialException. `on_connected` is called
+    once the screen answers, so that the caller can tell a screen that never worked
+    from one that worked for hours and then went away.
     """
-    screen = Screen(args.port or find_port())
+    port = args.port or find_port()
+    screen = Screen(port)
     try:
         screen.set_brightness(args.brightness)
         # The first image goes out whole, since the screen shows whatever was
@@ -138,6 +172,11 @@ def run(dashboard: Dashboard, args) -> None:
         shown = dashboard.switcher.index
         previous = render(dashboard.pages[shown], dashboard.background)
         screen.show(previous)
+        # Only now do we know that the screen works: the port opened, and the first
+        # picture went through.
+        log(f"screen connected on {port}")
+        if on_connected:
+            on_connected()
         while True:
             started = time.monotonic()
             # --full: always send everything, as a workaround if partial updates
@@ -153,6 +192,45 @@ def run(dashboard: Dashboard, args) -> None:
         screen.close()
 
 
+def supervise(dashboard: Dashboard, args) -> None:
+    """Run the dashboard for ever, reconnecting after any failure.
+
+    Returns only if retrying is turned off (--no-retry) and an error occurs, by
+    letting that error propagate. Ctrl+C always propagates.
+    """
+    # The last message printed, and whether the screen has worked since: a screen
+    # that stays unplugged for an hour must not write 720 identical lines.
+    state = {"last": None}
+
+    def connected() -> None:
+        """The screen answered: the next failure is news again."""
+        state["last"] = None
+
+    while True:
+        try:
+            run(dashboard, args, on_connected=connected)
+        except KeyboardInterrupt:
+            raise
+        # ScreenError is a SystemExit, so it needs its own clause. OSError covers what
+        # Windows raises when a USB device vanishes (PermissionError, for instance)
+        # and which pyserial does not always wrap in a SerialException.
+        except (ScreenError, SerialException, OSError) as error:
+            if args.no_retry:
+                raise
+            message = (str(error).splitlines() or [type(error).__name__])[0]
+            if message != state["last"]:
+                state["last"] = message
+                log(f"screen unavailable: {message} (retrying every {WAIT_SECONDS} s)")
+        # Anything else is a bug. The dashboard still must not die for ever on a rare
+        # one: the traceback is logged (every time, since it is rare and valuable)
+        # and a new attempt starts, with a fresh connection.
+        except Exception:  # noqa: BLE001
+            if args.no_retry:
+                raise
+            log("unexpected error, restarting:\n" + traceback.format_exc().rstrip())
+        time.sleep(WAIT_SECONDS)
+
+
 def main() -> None:
     """Parse the command line, load the configuration and run until interrupted."""
     parser = argparse.ArgumentParser(description="PC dashboard on the 3.5-inch USB screen.")
@@ -163,8 +241,10 @@ def main() -> None:
     parser.add_argument("--full", action="store_true",
                         help="send the whole screen every time (slower)")
     parser.add_argument("--wait", action="store_true",
-                        help="wait for the screen if it is missing or busy, and reconnect "
-                             "if it is unplugged (for start-up)")
+                        help="kept for compatibility: waiting for the screen and "
+                             "reconnecting is now the default")
+    parser.add_argument("--no-retry", action="store_true",
+                        help="stop at the first error instead of reconnecting (to debug)")
     parser.add_argument("--preview", metavar="PNG",
                         help="save an image instead of using the screen")
     parser.add_argument("--page", type=int, default=1,
@@ -214,15 +294,7 @@ def main() -> None:
         HotkeyListener(bindings).start()
 
     try:
-        # The outer loop only matters with --wait: it reopens the screen after
-        # each failure. Without it, the first error ends the program.
-        while True:
-            try:
-                run(dashboard, args)
-            except (ScreenError, SerialException):
-                if not args.wait:
-                    raise
-                time.sleep(WAIT_SECONDS)  # screen missing, busy or unplugged
+        supervise(dashboard, args)
     except KeyboardInterrupt:
         pass  # Ctrl+C is the normal way to stop: no traceback
 

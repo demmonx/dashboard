@@ -43,6 +43,24 @@ modifiers and a key joined by `+`, such as `ctrl+alt+right` or `alt+shift+f9`
 program already uses a combination, the daemon says so on startup and skips it.
 Only the page on screen reads its sensors; the others sleep.
 
+## Reliability
+
+The daemon is meant to run for weeks and never gives up by itself:
+
+- **The screen goes away** (unplugged, busy, asleep, a USB glitch): it releases the
+  port, logs `screen unavailable: ...` once, and tries again every 5 seconds until
+  the screen is back, then logs `screen connected on COMx` and redraws everything.
+  The port number may change after a replug: the screen is found again by its USB
+  identifiers, unless you forced `--port`.
+- **A widget fails** (a sensor that raises, a library that misbehaves): its area stays
+  empty, the other widgets keep working, and the error is logged once.
+- **A bug elsewhere**: the traceback is logged and the daemon restarts its connection.
+
+Only Ctrl+C stops it, or a configuration error at start-up. Run it with `--log
+file.log` to keep these messages (the start-up task already does), and with
+`--no-retry` to stop at the first error instead, which is handy to debug. `--wait` is
+still accepted but does nothing: retrying is now the default.
+
 ## Start with Windows
 
     python -m usb_dashboard.autostart install      # start the dashboard at each logon
