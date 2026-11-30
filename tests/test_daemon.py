@@ -352,5 +352,28 @@ class MainTest(unittest.TestCase):
                          [mock.call(daemon.WAIT_SECONDS)] * 2)
 
 
+
+
+class LogOptionTest(unittest.TestCase):
+    """--log: for the start-up task, which has no console to print to."""
+
+    def test_messages_go_to_the_log_file(self):
+        """With --log, output (and errors) are appended to the file."""
+        with tempfile.TemporaryDirectory() as directory:
+            config_file = Path(directory) / "config.xml"
+            config_file.write_text(MainTest.CONFIG, encoding="utf-8")
+            log = Path(directory) / "logs" / "daemon.log"
+            # Restore the real streams afterwards: main() replaces them.
+            with mock.patch.object(sys, "stdout", sys.stdout), \
+                    mock.patch.object(sys, "stderr", sys.stderr), \
+                    mock.patch.object(daemon.time, "sleep"), \
+                    mock.patch.object(sys, "argv", ["daemon", "--config", str(config_file),
+                                                    "--preview", str(Path(directory) / "p.png"),
+                                                    "--log", str(log)]):
+                daemon.main()
+                sys.stdout.close()
+            self.assertIn("dashboard starting", log.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

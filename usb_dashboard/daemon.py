@@ -24,7 +24,10 @@ Third-party packages: pip install pyserial pillow psutil pycaw
 from __future__ import annotations
 
 import argparse
+import sys
 import time
+from datetime import datetime
+from pathlib import Path
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -166,9 +169,20 @@ def main() -> None:
                         help="save an image instead of using the screen")
     parser.add_argument("--page", type=int, default=1,
                         help="page shown at start, or saved by --preview (default 1)")
+    parser.add_argument("--log", metavar="FILE",
+                        help="append messages and errors to this file (for start-up, with no console)")
     parser.add_argument("--config", metavar="XML",
                         help="configuration file (default: config.xml)")
     args = parser.parse_args()
+
+    # Started at logon there is no console: pythonw has no stdout or stderr, so an
+    # error would vanish and the dashboard would just not appear. With --log, both
+    # go to a file, line-buffered so that a crash is not lost in a buffer.
+    if args.log:
+        log = Path(args.log)
+        log.parent.mkdir(parents=True, exist_ok=True)
+        sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
+        print(f"{datetime.now():%Y-%m-%d %H:%M:%S} dashboard starting")
 
     # Reading the configuration first: it decides which widgets exist and what the
     # colours are, and a mistake in it is reported before anything else happens.

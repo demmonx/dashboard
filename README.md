@@ -43,6 +43,23 @@ modifiers and a key joined by `+`, such as `ctrl+alt+right` or `alt+shift+f9`
 program already uses a combination, the daemon says so on startup and skips it.
 Only the page on screen reads its sensors; the others sleep.
 
+## Start with Windows
+
+    python -m usb_dashboard.autostart install      # start the dashboard at each logon
+    python -m usb_dashboard.autostart status       # state, last and next run
+    python -m usb_dashboard.autostart uninstall
+
+`install` registers a scheduled task for your account (no administrator rights):
+it runs `pythonw -m usb_dashboard.daemon --wait` from the project folder, without a
+console window, 15 seconds after logon, and restarts the daemon if it crashes.
+Extra options go after `install`, for example `install --brightness 80`. With no
+console, messages and errors are written to `%LOCALAPPDATA%\usb-dashboard\daemon.log`
+(the daemon's `--log` option). Run `install` again after moving the project folder.
+
+Only one program can use the screen and the shortcuts: stop a daemon started by hand
+before the task starts, and close UsbMonitor (35inchENG), which may also start with
+Windows.
+
 ## Configuration
 
 Everything is in `config.xml` (`--config other.xml` for another file): the
@@ -81,6 +98,7 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
     catalog.py          the kinds of widgets, their sizes and options
     config.py           reads, validates and writes config.xml
     layout.py           rectangles, overlap checks, pushing, free room
+    autostart.py        start-up task: install, status, uninstall
     pages.py            the current page, changeable from any thread
     hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
     hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
