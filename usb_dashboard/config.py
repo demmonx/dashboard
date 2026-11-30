@@ -61,8 +61,22 @@ from usb_dashboard import hotkeys
 from usb_dashboard import layout
 
 # config.xml sits at the root of the project, next to the package, so that it is
-# easy to find and edit.
+# easy to find and edit. It is the shared configuration, committed with the code:
+# neutral settings that suit anybody (UTC, London...).
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.xml"
+# config.local.xml, next to it, is the owner's own configuration (their city, time
+# zone, layout...). It is ignored by git, so private settings are never published,
+# and it takes precedence over config.xml whenever it exists.
+LOCAL_PATH = DEFAULT_PATH.with_name("config.local.xml")
+
+
+def default_path() -> Path:
+    """The configuration file used when none is named: the local one if there is one.
+
+    The daemon, the editor and the start-up task all go through this, so they always
+    agree on which file is the real one. A path given with --config always wins.
+    """
+    return LOCAL_PATH if LOCAL_PATH.exists() else DEFAULT_PATH
 
 # The palette. The keys are the colour names allowed in the file and in the
 # editor; the values are used when a colour is not set.
@@ -239,7 +253,7 @@ def load(path: str | Path | None) -> Config:
     global _current
     # Start from the defaults: whatever the file does not say keeps its default.
     config = Config()
-    file = Path(path) if path else DEFAULT_PATH
+    file = Path(path) if path else default_path()
     if file.exists():
         try:
             _apply(config, ET.parse(file).getroot())
@@ -287,7 +301,7 @@ def save(config: Config, path: str | Path | None = None) -> None:
     for name in DEFAULT_COLORS:
         ET.SubElement(colors, "color", name=name).text = config.colors[name]
     ET.indent(root)  # readable file, one element per line
-    ET.ElementTree(root).write(Path(path) if path else DEFAULT_PATH,
+    ET.ElementTree(root).write(Path(path) if path else default_path(),
                                encoding="UTF-8", xml_declaration=True)
 
 

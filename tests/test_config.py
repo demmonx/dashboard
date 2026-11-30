@@ -54,8 +54,10 @@ class RoundTripTest(unittest.TestCase):
     def test_missing_default_file_gives_defaults(self):
         """Without a config.xml the defaults apply."""
         with tempfile.TemporaryDirectory() as directory:
-            absent = Path(directory) / "config.xml"
-            with mock.patch.object(config, "DEFAULT_PATH", absent):
+            # Both files are redirected: a real config.local.xml on the machine
+            # running the tests must not leak into them.
+            with mock.patch.object(config, "DEFAULT_PATH", Path(directory) / "config.xml"), \
+                    mock.patch.object(config, "LOCAL_PATH", Path(directory) / "config.local.xml"):
                 self.assertEqual(config.load(None), Config())
 
     def test_missing_explicit_file_is_an_error(self):
@@ -63,6 +65,58 @@ class RoundTripTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaises(ConfigError):
                 config.load(Path(directory) / "absent.xml")
+
+
+class LocalConfigTest(unittest.TestCase):
+    """config.local.xml: the owner's private configuration, which wins over config.xml."""
+
+    def setUp(self):
+        """A temporary folder standing in for the project root."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.shared = Path(directory.name) / "config.xml"
+        self.local = Path(directory.name) / "config.local.xml"
+        for name, path in (("DEFAULT_PATH", self.shared), ("LOCAL_PATH", self.local)):
+            patcher = mock.patch.object(config, name, path)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def weather_city(self, loaded):
+        """The city of the first weather widget of a loaded configuration."""
+        return next(widget.options["city"] for widget in loaded.pages[0].widgets
+                    if widget.type == "weather")
+
+    def test_the_shared_file_is_used_without_a_local_one(self):
+        """Without config.local.xml the committed config.xml applies."""
+        self.assertEqual(config.default_path(), self.shared)
+
+    def test_the_local_file_wins_when_it_exists(self):
+        """Private settings override the shared ones, whatever the shared file says."""
+        self.local.write_text("<dashboard/>", encoding="utf-8")
+        self.assertEqual(config.default_path(), self.local)
+
+    def test_load_reads_the_local_file(self):
+        """load() without a path reads the local file, not the shared one."""
+        shared, private = Config(), Config()
+        shared.pages[0].widgets[1].options["city"] = "London"
+        private.pages[0].widgets[1].options["city"] = "Home Town"
+        config.save(shared, self.shared)
+        config.save(private, self.local)
+        self.assertEqual(self.weather_city(config.load(None)), "Home Town")
+
+    def test_save_writes_the_local_file_when_there_is_one(self):
+        """The editor saves into the file that is actually in use."""
+        self.local.write_text("<dashboard/>", encoding="utf-8")
+        config.save(Config())
+        self.assertIn("<pages>", self.local.read_text(encoding="utf-8"))
+        self.assertFalse(self.shared.exists())
+
+    def test_an_explicit_path_always_wins(self):
+        """--config names the file to use, local file or not."""
+        self.local.write_text("<dashboard/>", encoding="utf-8")
+        other = self.shared.with_name("other.xml")
+        config.save(Config(), other)
+        self.assertEqual(config.load(other), Config())
 
 
 class ValidationTest(unittest.TestCase):

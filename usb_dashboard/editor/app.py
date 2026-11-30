@@ -563,7 +563,7 @@ class Editor(ttk.Frame):
 def main() -> None:
     """Open the editor on the file given with --config (config.xml by default)."""
     parser = argparse.ArgumentParser(description="Editor of the dashboard's configuration.")
-    parser.add_argument("--config", metavar="XML", default=config.DEFAULT_PATH,
+    parser.add_argument("--config", metavar="XML", default=config.default_path(),
                         help="configuration file (default: config.xml)")
     args = parser.parse_args()
 

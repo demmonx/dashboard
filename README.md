@@ -62,7 +62,18 @@ Windows.
 
 ## Configuration
 
-Everything is in `config.xml` (`--config other.xml` for another file): the
+There are two configuration files next to each other, and the program uses the
+first one that exists:
+
+1. `config.local.xml`: your own settings (your city, time zone, layout...). It is
+   ignored by git, so it is never published. Create it by copying `config.xml`, or
+   just save from the editor after creating an empty one.
+2. `config.xml`: the shared settings, committed with the code (neutral: UTC, London).
+
+`--config other.xml` names a file explicitly and wins over both. The daemon, the
+editor and the start-up task all follow the same rule.
+
+Everything is in the file (`config.xml` or your local one): the
 `<pages>` (each with its `<widget id="..." type="..." x=".." y="..">` and their
 `<option>`s), the `<hotkeys>` and the `<colors>`. Everything is optional, and a missing file gives the default
 widgets. Files of the previous formats (a top-level `<widgets>`, or `<city>`,
