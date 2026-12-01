@@ -285,6 +285,27 @@ class StopwatchTest(unittest.TestCase):
         self.clock.now += 2
         self.assertEqual(self.watch.elapsed(), 7.0)
 
+    def test_pause_stops_the_time_and_never_starts_it(self):
+        """pause() only pauses: on a stopped watch it does nothing."""
+        self.watch.pause()
+        self.assertFalse(self.watch.running)
+        self.watch.toggle()
+        self.clock.now += 4
+        self.watch.pause()
+        self.clock.now += 100  # not counted
+        self.assertEqual((self.watch.running, self.watch.elapsed()), (False, 4.0))
+
+    def test_resume_continues_and_never_pauses(self):
+        """resume() only starts: on a running watch it changes nothing."""
+        self.watch.resume()
+        self.clock.now += 3
+        self.watch.resume()  # already running: must not restart the run
+        self.assertEqual((self.watch.running, self.watch.elapsed()), (True, 3.0))
+        self.watch.pause()
+        self.watch.resume()
+        self.clock.now += 2
+        self.assertEqual(self.watch.elapsed(), 5.0)
+
     def test_reset_goes_back_to_zero_and_stops(self):
         """Reset clears everything, even while running."""
         self.watch.toggle()
@@ -441,6 +462,97 @@ class TimerTest(unittest.TestCase):
         self.assertTrue(first.watch.running and second.watch.running)
         timer.reset_all()
         self.assertFalse(first.watch.running or second.watch.running)
+
+    # The next tests cover the keys that were added to the single start/pause key:
+    # pause, resume, and a longer or shorter countdown. The point of separate pause and
+    # resume keys is that pressing one twice is harmless (a macro pad or a controller
+    # button cannot know the timer's state), so most of these tests press keys twice.
+    # The countdown's length can change while it runs, which touches the three things
+    # that depend on it: the time shown, the DONE state and the one-time beep.
+
+    def test_pause_and_resume_are_separate_actions(self):
+        """Pause never starts a timer, resume never pauses one."""
+        widget = self.make()
+        widget.pause()
+        self.assertEqual(widget.status()[0], "READY")
+        widget.resume()
+        self.clock.now += 10
+        widget.resume()  # a second resume must not restart or pause it
+        self.assertEqual((widget.status()[0], widget.display_time()), ("RUNNING", "01:50"))
+        widget.pause()
+        widget.pause()
+        self.clock.now += 50
+        self.assertEqual((widget.status()[0], widget.display_time()), ("PAUSED", "01:50"))
+        widget.resume()
+        self.clock.now += 10
+        self.assertEqual(widget.display_time(), "01:40")
+
+    def test_resuming_a_finished_countdown_starts_a_new_one(self):
+        """Like the start key: after DONE, resume begins again from the full time."""
+        widget = self.make()
+        widget.resume()
+        self.clock.now += 130
+        widget.update()
+        widget.resume()
+        self.assertEqual((widget.status()[0], widget.display_time()), ("RUNNING", "02:00"))
+
+    def test_more_minutes_lengthens_a_running_countdown(self):
+        """The time left grows by a minute, and the countdown keeps running."""
+        widget = self.make()
+        widget.resume()
+        self.clock.now += 30
+        widget.adjust_minutes(1)
+        self.assertEqual((widget.display_time(), widget.status()[0]), ("02:30", "RUNNING"))
+
+    def test_fewer_minutes_shortens_a_countdown(self):
+        """The time left shrinks by a minute."""
+        widget = self.make(minutes="5")
+        widget.adjust_minutes(-1)
+        self.assertEqual(widget.display_time(), "04:00")
+
+    def test_the_minutes_stay_within_the_limits(self):
+        """Never under one minute, never over ten hours: the limits of the option."""
+        widget = self.make(minutes="1")
+        widget.adjust_minutes(-1)
+        self.assertEqual(widget.display_time(), "01:00")
+        widget = self.make(minutes="600")
+        widget.adjust_minutes(1)
+        self.assertEqual(widget.display_time(), "10:00:00")
+
+    def test_a_stopwatch_ignores_the_minutes_shortcuts(self):
+        """A stopwatch has no length to change."""
+        widget = self.make(mode="stopwatch")
+        widget.adjust_minutes(1)
+        widget.adjust_minutes(-1)
+        self.assertEqual(widget.total, 120)
+        self.assertEqual(widget.display_time(), "00:00")
+
+    def test_adding_time_to_a_finished_countdown_allows_a_new_beep(self):
+        """After DONE, more minutes make a countdown that can end (and beep) again."""
+        widget = self.make()
+        widget.resume()
+        self.clock.now += 121
+        widget.update()
+        self.winsound.Beep.assert_called_once()
+        widget.adjust_minutes(1)
+        self.assertEqual(widget.status()[0], "PAUSED")  # 1 minute left, not running
+        widget.resume()
+        self.clock.now += 61
+        widget.update()
+        self.assertEqual(self.winsound.Beep.call_count, 2)
+
+    def test_the_new_shortcuts_reach_every_timer(self):
+        """pause_all, resume_all, more_minutes_all and fewer_minutes_all act on all timers."""
+        first, second = self.make(), self.make(minutes="5")
+        timer.resume_all()
+        self.assertTrue(first.watch.running and second.watch.running)
+        timer.pause_all()
+        self.assertFalse(first.watch.running or second.watch.running)
+        timer.more_minutes_all()
+        self.assertEqual((first.total, second.total), (180, 360))
+        timer.fewer_minutes_all()
+        timer.fewer_minutes_all()
+        self.assertEqual((first.total, second.total), (60, 240))  # first stops at one minute
 
     def test_a_timer_nobody_holds_disappears_from_the_registry(self):
         """The registry holds timers weakly, so that old ones do not pile up."""

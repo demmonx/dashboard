@@ -1,10 +1,10 @@
 """Timer: a countdown (a Pomodoro, a pasta timer...) or a stopwatch.
 
-It is driven by keyboard shortcuts (see config.HOTKEY_ACTIONS): one starts and
-pauses it, one resets it. They are global shortcuts, so the timer can be started
-from a game or an editor, and they act on every timer of the dashboard at once:
-there is rarely more than one, and per-timer shortcuts would multiply the keys to
-remember.
+It is driven by keyboard shortcuts (see config.HOTKEY_ACTIONS): start/pause (one
+key that does both), pause, resume, reset, and a longer or shorter countdown. They
+are global shortcuts, so the timer can be started from a game or an editor, and
+they act on every timer of the dashboard at once: there is rarely more than one,
+and per-timer shortcuts would multiply the keys to remember.
 
 The time is measured with a monotonic clock, not the wall clock: changing the
 computer's time (or a daylight saving switch) must not make a countdown jump.
@@ -27,6 +27,12 @@ try:  # Windows only; elsewhere the timer simply does not beep.
     import winsound
 except ImportError:  # pragma: no cover - the project runs on Windows
     winsound = None
+
+
+# The countdown can be changed from the keyboard by this many minutes at a time, within
+# the same limits as the "minutes" option of the widget (see catalog.py).
+MINUTES_STEP = 1
+MIN_MINUTES, MAX_MINUTES = 1, 600
 
 
 class Stopwatch:
@@ -65,6 +71,19 @@ class Stopwatch:
                 self._before += self._clock() - self._started_at
                 self._started_at = None
 
+    def pause(self) -> None:
+        """Stop the time, keeping what was counted; nothing happens if it is not running."""
+        with self._lock:
+            if self._started_at is not None:
+                self._before += self._clock() - self._started_at
+                self._started_at = None
+
+    def resume(self) -> None:
+        """Let the time flow again from where it stopped; nothing happens if it already flows."""
+        with self._lock:
+            if self._started_at is None:
+                self._started_at = self._clock()
+
     def reset(self) -> None:
         """Back to zero, stopped."""
         with self._lock:
@@ -95,6 +114,35 @@ def reset_all() -> None:
     """Reset every timer (the reset shortcut)."""
     for timer in list(_timers):
         timer.reset()
+
+
+# The functions below are what the keyboard shortcuts call, from the shortcut thread.
+# Each takes a copy of the registry first (`list(...)`): a timer created or collected
+# while the loop runs would otherwise change the set under the loop's feet.
+
+
+def pause_all() -> None:
+    """Pause every running timer (the pause shortcut)."""
+    for timer in list(_timers):
+        timer.pause()
+
+
+def resume_all() -> None:
+    """Start or continue every timer that is not running (the resume shortcut)."""
+    for timer in list(_timers):
+        timer.resume()
+
+
+def more_minutes_all() -> None:
+    """Add a step to the countdown of every timer (the "more minutes" shortcut)."""
+    for timer in list(_timers):
+        timer.adjust_minutes(MINUTES_STEP)
+
+
+def fewer_minutes_all() -> None:
+    """Remove a step from the countdown of every timer (the "fewer minutes" shortcut)."""
+    for timer in list(_timers):
+        timer.adjust_minutes(-MINUTES_STEP)
 
 
 class Timer(Widget):
@@ -129,6 +177,37 @@ class Timer(Widget):
         if self.finished():
             self.reset()
         self.watch.toggle()
+
+    def pause(self) -> None:
+        """Pause a running timer. Unlike toggle(), it never starts one."""
+        # Two keys with one meaning each ("pause", "resume") are easier to bind to a
+        # game controller's buttons or a macro pad than one key that does either.
+        self.watch.pause()
+
+    def resume(self) -> None:
+        """Start or continue; on a finished countdown, start a new one. Never pauses."""
+        if self.finished():
+            self.reset()
+        self.watch.resume()
+
+    def adjust_minutes(self, delta: int) -> None:
+        """Lengthen or shorten a countdown by `delta` minutes, within the allowed limits.
+
+        A stopwatch has no length, so it is left alone. The change lasts until the
+        daemon restarts: it does not touch the configuration file, which holds the
+        length that a new countdown starts with.
+        """
+        if not self.countdown:
+            return
+        # Clamped, not refused: holding the key down at the limit must leave the
+        # timer at the limit (a one-minute countdown stays one minute), without error.
+        minutes = min(MAX_MINUTES, max(MIN_MINUTES, self.total // 60 + delta))
+        self.total = minutes * 60
+        # Time was added to a countdown that had ended: it is running late no more, so
+        # its next end must beep again (a countdown shortened to below the time already
+        # elapsed simply ends at the next refresh).
+        if not self.finished():
+            self._beeped = False
 
     def reset(self) -> None:
         """Back to the start, stopped."""

@@ -670,6 +670,19 @@ class TimerShortcutsTest(unittest.TestCase):
         self.assertIs(bindings["ctrl+alt+t"], timer.toggle_all)
         self.assertIs(bindings["ctrl+alt+r"], timer.reset_all)
 
+    def test_every_configurable_action_does_something(self):
+        """An action offered by the editor but not bound would be a silent trap."""
+        from usb_dashboard.widgets import timer
+        # A distinct shortcut for every action of the configuration.
+        shortcuts = {action: f"ctrl+alt+f{number}"
+                     for number, action in enumerate(config.HOTKEY_ACTIONS, start=1)}
+        bindings = dict(daemon.hotkey_bindings(Config(hotkeys=shortcuts), PageSwitcher(1)))
+        self.assertEqual(set(bindings), set(shortcuts.values()))
+        self.assertIs(bindings[shortcuts["timer_pause"]], timer.pause_all)
+        self.assertIs(bindings[shortcuts["timer_resume"]], timer.resume_all)
+        self.assertIs(bindings[shortcuts["timer_more_minutes"]], timer.more_minutes_all)
+        self.assertIs(bindings[shortcuts["timer_fewer_minutes"]], timer.fewer_minutes_all)
+
     def test_timer_shortcuts_are_off_by_default(self):
         """Not everybody has a timer, and a default combination could clash."""
         bindings = daemon.hotkey_bindings(Config(), PageSwitcher(1))

@@ -134,13 +134,31 @@ def default_widgets() -> list[WidgetConfig]:
 
 
 # The actions a shortcut can trigger, with the shortcut used when the file does not
-# say. Shortcuts that jump straight to a given page are set on the page itself.
+# say. Shortcuts that jump straight to a given page are set on the page itself (the
+# editor shows them in the Shortcuts tab with the others).
 # The timer shortcuts have no default: a combination chosen for the user could clash
-# with one of their programs, and not everybody has a timer.
-# The editor's Shortcuts tab builds one field per entry, so adding an action here (and
-# its label in the editor) is all a new shortcut needs on the configuration side.
+# with one of their programs, and not everybody has a timer. A file written before
+# an action existed simply lacks it, and gets the default: old files keep loading.
 HOTKEY_ACTIONS = {"next_page": "ctrl+alt+right", "previous_page": "ctrl+alt+left",
-                  "timer_toggle": "", "timer_reset": ""}
+                  "timer_toggle": "", "timer_pause": "", "timer_resume": "",
+                  "timer_reset": "", "timer_more_minutes": "", "timer_fewer_minutes": ""}
+
+# What the editor's Shortcuts tab calls each action, and how it groups them. They are
+# here, and not in the editor, so that a test can check that no action lacks a label
+# or a group (the editor itself needs a screen, and is not tested).
+HOTKEY_LABELS = {
+    "next_page": "Next page", "previous_page": "Previous page",
+    "timer_toggle": "Start / pause (one key)", "timer_pause": "Pause",
+    "timer_resume": "Resume", "timer_reset": "Reset",
+    "timer_more_minutes": "More minutes", "timer_fewer_minutes": "Fewer minutes",
+}
+# "Pages" has one more row in the editor for each page (the shortcut that jumps straight
+# to it), which is stored on the page itself and so does not appear here.
+HOTKEY_GROUPS = {
+    "Pages": ("next_page", "previous_page"),
+    "Timer": ("timer_toggle", "timer_pause", "timer_resume", "timer_reset",
+              "timer_more_minutes", "timer_fewer_minutes"),
+}
 
 
 @dataclass

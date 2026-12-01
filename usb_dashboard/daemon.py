@@ -117,8 +117,8 @@ def hotkey_bindings(settings: config.Config,
                     switcher: PageSwitcher) -> list[tuple[str, Callable[[], None]]]:
     """The (shortcut, function) pairs to listen for, from the configuration.
 
-    The functions only change the page: drawing stays in the main thread, which
-    the switcher wakes up.
+    The functions only change the page or the timers' state: drawing stays in the
+    main thread, which the switcher (or the timers' own refresh rate) wakes up.
     """
     # Imported here, not at the top: the widgets read the colours from the
     # configuration when they are imported, and this module is imported before the
@@ -127,8 +127,13 @@ def hotkey_bindings(settings: config.Config,
 
     # The configured actions and what each one does. The timer actions reach every
     # timer of the dashboard, whichever page it is on.
+    # Every key of config.HOTKEY_ACTIONS must be here: an action that the editor offers
+    # but that does nothing would be a trap (a test compares the two).
     actions = {"next_page": switcher.next, "previous_page": switcher.previous,
-               "timer_toggle": timer.toggle_all, "timer_reset": timer.reset_all}
+               "timer_toggle": timer.toggle_all, "timer_pause": timer.pause_all,
+               "timer_resume": timer.resume_all, "timer_reset": timer.reset_all,
+               "timer_more_minutes": timer.more_minutes_all,
+               "timer_fewer_minutes": timer.fewer_minutes_all}
     bindings = [(settings.hotkeys[action], function) for action, function in actions.items()
                 if settings.hotkeys.get(action)]
     for index, page in enumerate(settings.pages):
