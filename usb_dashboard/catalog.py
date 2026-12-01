@@ -110,8 +110,11 @@ TYPES: dict[str, WidgetType] = {t.name: t for t in (
         Option("sort_by", "Sort by", "choice", "cpu", choices=("cpu", "memory")),
         Option("count", "Rows", "int", "5", minimum=1, maximum=5),
     )),
-    # The timer's start/pause and reset are keyboard shortcuts, set in the editor's
-    # Shortcuts tab (see config.HOTKEY_ACTIONS), not options of the widget itself.
+    # The timer is driven by keyboard shortcuts (start/pause, pause, resume, reset, more
+    # and fewer minutes), set in the editor's Shortcuts tab (see config.HOTKEY_ACTIONS),
+    # not by options of the widget itself: a shortcut is global, and acts on every
+    # timer, whereas an option belongs to one widget. The "minutes" option below is only
+    # the length a new countdown starts with; the shortcuts change it while it runs.
     WidgetType("timer", "Timer", (233, 97), (
         Option("label", "Label", "text", "Timer"),
         Option("mode", "Mode", "choice", "countdown", choices=("countdown", "stopwatch")),

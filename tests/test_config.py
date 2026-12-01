@@ -266,8 +266,9 @@ class PagesTest(unittest.TestCase):
         """Saving then loading changes nothing."""
         original = Config(pages=[Page("One", [WidgetConfig("a", "ram", 0, 0)], "ctrl+alt+1"),
                                  Page("Two", [WidgetConfig("b", "network", 5, 5)])],
-                          hotkeys={"next_page": "ctrl+shift+n", "previous_page": "",
-                                   "timer_toggle": "alt+t", "timer_reset": ""})
+                          hotkeys={**config.HOTKEY_ACTIONS, "next_page": "ctrl+shift+n",
+                                   "previous_page": "", "timer_toggle": "alt+t",
+                                   "timer_more_minutes": "ctrl+alt+up"})
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.xml"
             config.save(original, path)
@@ -284,16 +285,56 @@ class PagesTest(unittest.TestCase):
     def test_default_shortcuts(self):
         """The defaults are ctrl+alt+right and ctrl+alt+left."""
         # The timer shortcuts have no default: a chosen combination could clash.
-        self.assertEqual(Config().hotkeys, {"next_page": "ctrl+alt+right",
-                                            "previous_page": "ctrl+alt+left",
-                                            "timer_toggle": "", "timer_reset": ""})
+        self.assertEqual({action: text for action, text in Config().hotkeys.items() if text},
+                         {"next_page": "ctrl+alt+right", "previous_page": "ctrl+alt+left"})
+        # Every timer action exists, and none has a default.
+        timer_actions = [action for action in Config().hotkeys if action.startswith("timer_")]
+        self.assertEqual(len(timer_actions), 6)
 
     def test_shortcuts_are_read_from_the_file(self):
         """The file can change or empty the global shortcuts."""
         loaded = self.load(self.PAGES % '<hotkeys><hotkey action="next_page">alt+n</hotkey>'
                            '<hotkey action="previous_page"></hotkey></hotkeys>')
-        self.assertEqual(loaded.hotkeys, {"next_page": "alt+n", "previous_page": "",
-                                          "timer_toggle": "", "timer_reset": ""})
+        self.assertEqual(loaded.hotkeys["next_page"], "alt+n")
+        self.assertEqual(loaded.hotkeys["previous_page"], "")
+        # The actions that the file does not mention keep their default.
+        self.assertEqual(set(loaded.hotkeys), set(config.HOTKEY_ACTIONS))
+
+    # Files are written by the editor and kept by the user for months: adding actions
+    # to HOTKEY_ACTIONS must never make an older file fail to load. Only the actions of
+    # the file are read; the others keep their default (empty for the timer's).
+
+    def test_a_file_from_before_the_new_timer_shortcuts_still_loads(self):
+        """Old files only know four actions: the new ones are empty, nothing is refused."""
+        loaded = self.load(self.PAGES % (
+            '<hotkeys><hotkey action="next_page">alt+n</hotkey>'
+            '<hotkey action="timer_toggle">alt+t</hotkey>'
+            '<hotkey action="timer_reset">alt+r</hotkey></hotkeys>'))
+        self.assertEqual(loaded.hotkeys["timer_toggle"], "alt+t")
+        for action in ("timer_pause", "timer_resume", "timer_more_minutes", "timer_fewer_minutes"):
+            self.assertEqual(loaded.hotkeys[action], "")
+
+    def test_the_new_timer_shortcuts_are_read_and_saved(self):
+        """Pause, resume and the minutes shortcuts survive a round trip through the file."""
+        original = Config(hotkeys={**config.HOTKEY_ACTIONS, "timer_pause": "alt+p",
+                                   "timer_resume": "alt+o", "timer_more_minutes": "alt+up",
+                                   "timer_fewer_minutes": "alt+down"})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            config.save(original, path)
+            self.assertEqual(config.load(path).hotkeys, original.hotkeys)
+
+    def test_two_timer_actions_cannot_share_a_shortcut(self):
+        """The check treats the new actions like the others."""
+        with self.assertRaisesRegex(ValueError, "used for both"):
+            Config(hotkeys={**config.HOTKEY_ACTIONS, "timer_pause": "alt+p",
+                            "timer_resume": "Alt+P"}).check()
+
+    def test_every_action_has_a_label_and_exactly_one_group(self):
+        """What the editor shows is complete: no action lacks a label, none is shown twice."""
+        self.assertEqual(set(config.HOTKEY_LABELS), set(config.HOTKEY_ACTIONS))
+        grouped = [action for actions in config.HOTKEY_GROUPS.values() for action in actions]
+        self.assertEqual(sorted(grouped), sorted(config.HOTKEY_ACTIONS))
 
     def test_page_names_must_be_unique(self):
         """Pages are chosen by name in the editor, so names cannot repeat."""

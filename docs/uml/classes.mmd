@@ -112,6 +112,7 @@ classDiagram
         +variables()
         +build_page_bar()
         +build_shortcuts()
+        +refresh_page_shortcuts()
         +new_page_data(name, hotkey)
         +refresh_page_bar()
         +stash_positions()
@@ -325,6 +326,8 @@ classDiagram
         +running()
         +elapsed()
         +toggle()
+        +pause()
+        +resume()
         +reset()
     }
     class Timer {
@@ -338,6 +341,9 @@ classDiagram
         +remaining()
         +finished()
         +toggle()
+        +pause()
+        +resume()
+        +adjust_minutes(delta)
         +reset()
         +refresh_seconds()
         +update()

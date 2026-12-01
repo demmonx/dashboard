@@ -7,13 +7,14 @@ remove, options), their positions (drag and drop) and the colours. Restart
 daemon.py after saving to apply the changes.
 
 The bar above the tabs chooses the page being edited (a dashboard can have several,
-each a full screen of widgets), names it and gives it an optional shortcut. The
-window has four tabs:
+each a full screen of widgets) and names it. The window has four tabs:
 
 - Widgets: the list of widgets of the page and the options of the selected one;
 - Layout: drag and drop on a model of the screen (layout_editor.py);
 - Colours: one colour picker per colour of the palette (colorpicker.py);
-- Shortcuts: the keyboard shortcuts that flip through the pages.
+- Shortcuts: every keyboard shortcut, in two groups: the pages (next, previous and one
+  to jump straight to each page) and the timer (start/pause, pause, resume, reset,
+  more and fewer minutes).
 
 The editor never writes anything until "Save" is pressed, and the whole
 configuration is validated (config.Config.check) before it is written, so the
@@ -34,7 +35,8 @@ from PIL import ImageColor
 from usb_dashboard import catalog
 from usb_dashboard import config
 from usb_dashboard.editor.colorpicker import ask_color
-from usb_dashboard.config import DEFAULT_COLORS, HOTKEY_ACTIONS, Config, Page, WidgetConfig
+from usb_dashboard.config import (
+    DEFAULT_COLORS, HOTKEY_ACTIONS, HOTKEY_GROUPS, HOTKEY_LABELS, Config, Page, WidgetConfig)
 from usb_dashboard.editor.layout_editor import LayoutEditor
 
 # What the user sees for each colour of the palette. The keys are the names used
@@ -191,34 +193,63 @@ class Editor(ttk.Frame):
         self.page_box.bind("<<ComboboxSelected>>",
                            lambda _e: self.switch_page(self.page_box.current()))
         ttk.Label(bar, text="Name:").pack(side="left")
-        # These two entries are re-bound to the current page's variables each time
-        # the page changes (see load_current_page).
+        # This entry is re-bound to the current page's name each time the page changes
+        # (see load_current_page). The page's shortcut is not here: every shortcut is
+        # in the Shortcuts tab, so that there is one place to look for them.
         self.name_entry = ttk.Entry(bar, width=16)
         self.name_entry.pack(side="left", padx=(4, 12))
-        ttk.Label(bar, text="Shortcut:").pack(side="left")
-        self.page_hotkey_entry = ttk.Entry(bar, width=16)
-        self.page_hotkey_entry.pack(side="left", padx=4)
         ttk.Button(bar, text="Delete page", command=self.delete_page).pack(side="right")
         ttk.Button(bar, text="Add page", command=self.add_page).pack(side="right", padx=6)
 
     def build_shortcuts(self) -> None:
-        """Build the Shortcuts tab: the shortcuts for the next and previous page."""
+        """Build the Shortcuts tab: one group of fields per kind of action."""
         page = ttk.Frame(self.tabs, padding=12)
         self.tabs.add(page, text="Shortcuts")
-        labels = {"next_page": "Next page", "previous_page": "Previous page",
-                  "timer_toggle": "Timer: start / pause", "timer_reset": "Timer: reset"}
-        for row, action in enumerate(HOTKEY_ACTIONS):
-            ttk.Label(page, text=labels[action]).grid(row=row, column=0, sticky="w", pady=6)
-            ttk.Entry(page, textvariable=self.hotkey_vars[action], width=24
-                      ).grid(row=row, column=1, sticky="w", padx=10)
+        # One framed group per entry of config.HOTKEY_GROUPS, each with a row (a label and
+        # an entry) per action. The list is not written out here: a new action only
+        # needs to be added to the configuration for a field to appear.
+        for number, (title, actions) in enumerate(HOTKEY_GROUPS.items()):
+            group = ttk.LabelFrame(page, text=title, padding=8)
+            group.grid(row=number, column=0, sticky="ew", pady=(0, 10))
+            for row, action in enumerate(actions):
+                ttk.Label(group, text=HOTKEY_LABELS[action]).grid(
+                    row=row, column=0, sticky="w", pady=3)
+                ttk.Entry(group, textvariable=self.hotkey_vars[action], width=24
+                          ).grid(row=row, column=1, sticky="w", padx=10)
+            if title == "Pages":
+                # The shortcuts that jump straight to a page: one row per page, which
+                # follows the pages as they are added, renamed and deleted.
+                self.page_shortcuts = ttk.Frame(group)
+                self.page_shortcuts.grid(row=len(actions), column=0, columnspan=2, sticky="w")
         # The format is the one thing the user cannot guess, so spell it out.
         ttk.Label(page, foreground="gray", wraplength=480, text=(
             "A shortcut is modifiers and a key joined by +, for example ctrl+alt+right "
             "or ctrl+shift+f5 (modifiers: ctrl, alt, shift, win). It works whichever "
             "program has the focus, so pick a combination no other program uses. "
-            "Leave a field empty for no shortcut. A shortcut that jumps straight to one "
-            "page is set in the bar above the tabs.")
-        ).grid(row=len(HOTKEY_ACTIONS), column=0, columnspan=2, sticky="w", pady=(12, 0))
+            "Leave a field empty for no shortcut. The timer shortcuts act on every "
+            "timer; \"more\" and \"fewer minutes\" change the length of a countdown by "
+            "one minute, until the daemon is restarted.")
+        ).grid(row=len(HOTKEY_GROUPS), column=0, sticky="w", pady=(2, 0))
+        self.refresh_page_shortcuts()
+
+    def refresh_page_shortcuts(self) -> None:
+        """Rebuild the "go to page" rows of the Shortcuts tab, one per page."""
+        # Not built yet (the page bar refreshes before the tabs exist), or no pages.
+        if not hasattr(self, "page_shortcuts"):
+            return
+        # Rebuilt from scratch rather than updated row by row: the number of pages
+        # changes (add, delete) as well as their names, and a rebuild handles both with
+        # no bookkeeping. The pages' Tk variables are untouched, so nothing typed is lost.
+        for child in self.page_shortcuts.winfo_children():
+            child.destroy()
+        for row, data in enumerate(self.pages):
+            # The entry edits the page's own variable, so the shortcut follows the page
+            # and is collected with it (see collect). The label shows the page's name as
+            # it is being typed, because the name's variable is traced.
+            ttk.Label(self.page_shortcuts, text=f"Go to page: {data.name.get()}",
+                      width=28).grid(row=row, column=0, sticky="w", pady=3)
+            ttk.Entry(self.page_shortcuts, textvariable=data.hotkey, width=24
+                      ).grid(row=row, column=1, sticky="w", padx=10)
 
     def new_page_data(self, name: str, hotkey: str = "") -> PageData:
         """A PageData with fresh variables; renaming it refreshes the page list."""
@@ -234,6 +265,8 @@ class Editor(ttk.Frame):
             return
         self.page_box.configure(values=[page.name.get() for page in self.pages])
         self.page_box.current(self.current)
+        # The Shortcuts tab lists the pages by name too.
+        self.refresh_page_shortcuts()
 
     def stash_positions(self) -> None:
         """Copy the live positions from the layout editor into the current page."""
@@ -243,10 +276,9 @@ class Editor(ttk.Frame):
     def load_current_page(self) -> None:
         """Show the current page everywhere: bar, model and widget list."""
         page = self.pages[self.current]
-        # Re-bind the bar's entries to this page's variables: an entry edits
-        # whichever variable it is bound to, so this is what makes them follow the page.
+        # Re-bind the bar's entry to this page's name: an entry edits whichever
+        # variable it is bound to, so this is what makes it follow the page.
         self.name_entry.configure(textvariable=page.name)
-        self.page_hotkey_entry.configure(textvariable=page.hotkey)
         self.layout_editor.set_widgets(
             [(name, kind, *page.positions[name]) for name, kind in page.kinds.items()])
         self.refresh_page_bar()

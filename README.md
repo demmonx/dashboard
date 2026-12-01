@@ -47,8 +47,11 @@ Details worth knowing:
   The GPU needs an NVIDIA driver.
 - **Top processes**: programs are grouped by name (a browser's dozens of processes are
   one line); the CPU share is of the whole machine, like Task Manager.
-- **Timer**: start/pause and reset are global shortcuts, set in the editor's
-  Shortcuts tab (empty by default, so that they cannot clash with your programs).
+- **Timer**: driven by global shortcuts, set in the editor's Shortcuts tab (empty by
+  default, so that they cannot clash with your programs): start/pause (one key that
+  does both), pause, resume, reset, and more / fewer minutes (one minute at a time,
+  within 1 and 600, for a countdown; a stopwatch ignores them, and the change lasts
+  until the daemon restarts, the file keeps the length a new countdown starts with).
   They act on every timer. While a timer runs, its page refreshes every second
   instead of every 5; in countdown mode it beeps once at zero (option).
 - **News feed**: only `http` and `https` addresses are accepted, the download is
@@ -62,7 +65,8 @@ The dashboard can have several pages, each a full 480 x 320 screen of widgets
 One page is shown at a time. Keyboard shortcuts switch the page:
 
 - `ctrl+alt+right` / `ctrl+alt+left`: next / previous page (they wrap around);
-- an optional shortcut per page that jumps straight to it.
+- an optional shortcut per page that jumps straight to it (the Shortcuts tab has one
+  field per page, named after it).
 
 The shortcuts are global: they work whatever program has the focus (Windows
 only, through `RegisterHotKey`, no administrator rights needed). A shortcut is
@@ -139,8 +143,8 @@ widgets. Files of the previous formats (a top-level `<widgets>`, or `<city>`,
 
 `python -m usb_dashboard.editor` edits it without touching the XML:
 
-- **The bar above the tabs**: choose the page to edit, name it, give it a shortcut,
-  add a page or delete it. The other tabs then show that page.
+- **The bar above the tabs**: choose the page to edit, name it, add a page or delete
+  it. The other tabs then show that page.
 - **Widgets**: the list of widgets of the page, to add (choose a kind) or remove,
   and the options of the selected one.
 - **Layout**: move the widgets by drag and drop. The others stay put while
@@ -150,8 +154,9 @@ widgets. Files of the previous formats (a top-level `<widgets>`, or `<city>`,
   where it was. "Snap to edges" sticks edges within 4 px (blue lines; hold Ctrl to
   place freely). Arrow keys move by one pixel.
 - **Colours**: a colour picker for each colour.
-- **Shortcuts**: the next and previous page shortcuts (conflicts and invalid
-  shortcuts are refused when saving).
+- **Shortcuts**: all the keyboard shortcuts, in two groups. Pages: next, previous
+  and one per page to jump straight to it. Timer: start/pause, pause, resume, reset,
+  more and fewer minutes. Conflicts and invalid shortcuts are refused when saving.
 
 Restart the daemon afterwards. Saving from the editor drops the file's comments.
 

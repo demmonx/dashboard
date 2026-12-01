@@ -39,7 +39,11 @@
     <hotkey action="next_page">ctrl+alt+right</hotkey>
     <hotkey action="previous_page">ctrl+alt+left</hotkey>
     <hotkey action="timer_toggle" />
+    <hotkey action="timer_pause" />
+    <hotkey action="timer_resume" />
     <hotkey action="timer_reset" />
+    <hotkey action="timer_more_minutes" />
+    <hotkey action="timer_fewer_minutes" />
   </hotkeys>
   <colors>
     <color name="bg">#0a0e11</color>
