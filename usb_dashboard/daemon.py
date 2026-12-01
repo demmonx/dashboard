@@ -44,7 +44,6 @@ from PIL import Image, ImageDraw
 from usb_dashboard import config
 from usb_dashboard import history
 from usb_dashboard.connection_alert import ConnectionAlert
-from usb_dashboard import layout
 from usb_dashboard.pages import PageSwitcher
 from usb_dashboard.usb_screen import (
     HEIGHT,
@@ -89,7 +88,6 @@ class Dashboard:
     """What the daemon shows: the pages, how to update them, and which is current."""
 
     pages: list[list[Widget]]  # the widgets of each page
-    bands: list[list[tuple[int, int]]]  # per page: the strips compared between refreshes
     switcher: PageSwitcher  # the current page, changed by the keyboard shortcuts
     background: str  # the screen's background colour
 
@@ -184,13 +182,14 @@ def start_history(settings: config.Config) -> history.Sampler | None:
     return sampler
 
 
-def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: int,
+def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image,
             full: bool = False) -> tuple[Image.Image, int]:
     """Draw the current page and send what changed; return the image and the page shown.
 
-    `previous` is the picture the screen shows and `shown` the page it came from.
-    After a page change anything can differ, so the whole height is compared then;
-    otherwise only the page's own bands are. `full` sends everything regardless.
+    `previous` is the picture the screen shows. It is compared with the new one over
+    the whole height, which is cheap (a few milliseconds) and needs no knowledge of
+    the layout: after a page change, or a widget moved, whatever differs is found
+    wherever it is. `full` sends everything regardless.
     """
     # Read the page once: a shortcut may change it while we draw, and the picture
     # and the comparison below must agree on which page this refresh is about.
@@ -203,10 +202,7 @@ def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: 
     if full:
         boxes = [(0, 0, WIDTH, HEIGHT)]
     else:
-        # A different page may have changed anywhere, in areas that the new page's
-        # bands do not cover (where a widget of the old page was, for instance).
-        bands = [(0, HEIGHT)] if index != shown else dashboard.bands[index]
-        boxes = changed_boxes(previous, image, bands)
+        boxes = changed_boxes(previous, image)
     for box in boxes:
         started = time.monotonic()
         try:
@@ -250,7 +246,7 @@ def run(dashboard: Dashboard, args, on_connected: Callable[[], None] | None = No
             started = time.monotonic()
             # --full: always send everything, as a workaround if partial updates
             # ever misbehave on a given screen.
-            previous, shown = refresh(screen, dashboard, previous, shown, args.full)
+            previous, shown = refresh(screen, dashboard, previous, args.full)
             # Sleep for what is left of the interval, so that the period stays
             # constant whether sending took 50 ms or 2 s. The sleep ends early if
             # a shortcut changes the page, so the key press is answered at once.
@@ -371,8 +367,6 @@ def main() -> None:
         raise SystemExit(f"--page must be between 1 and {len(settings.pages)}")
     dashboard = Dashboard(
         pages=[[widgets.create(widget) for widget in page.widgets] for page in settings.pages],
-        # The bands depend only on the layout, so they are worked out once per page.
-        bands=[layout.bands(page.boxes()) for page in settings.pages],
         switcher=PageSwitcher(len(settings.pages), args.page - 1),
         background=BG,
     )

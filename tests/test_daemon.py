@@ -81,24 +81,23 @@ class RefreshTest(unittest.TestCase):
     def make(self, count=2):
         """A dashboard of `count` pages, each with one red widget at (0, 0)."""
         widgets = [[FakeWidget("red")] for _ in range(count)]
-        return daemon.Dashboard(widgets, [[(0, 10)] for _ in range(count)],
-                                PageSwitcher(count), "black")
+        return daemon.Dashboard(widgets, PageSwitcher(count), "black")
 
     def test_nothing_is_sent_when_nothing_changed(self):
         """The slow serial link is not used when the picture is the same."""
         dashboard, screen = self.make(), FakeScreen()
         previous = daemon.render(dashboard.pages[0], "black")
-        daemon.refresh(screen, dashboard, previous, 0)
+        daemon.refresh(screen, dashboard, previous)
         self.assertEqual(screen.sent, [])
 
-    def test_only_the_changed_band_is_sent(self):
-        """A change in one band sends that band only, at full width."""
+    def test_only_the_changed_lines_are_sent(self):
+        """A change sends the lines it touches only, at full width."""
         dashboard, screen = self.make(), FakeScreen()
         previous = daemon.render(dashboard.pages[0], "black")
         dashboard.pages[0][0].color = "blue"
-        image, shown = daemon.refresh(screen, dashboard, previous, 0)
+        image, shown = daemon.refresh(screen, dashboard, previous)
         self.assertEqual(shown, 0)
-        self.assertEqual(screen.sent, [(0, 0, (WIDTH, 10))])  # full width, band height
+        self.assertEqual(screen.sent, [(0, 0, (WIDTH, 10))])  # full width, the widget's height
 
     def test_changing_page_sends_what_differs_on_the_whole_height(self):
         """After a page change the whole height is compared."""
@@ -106,33 +105,43 @@ class RefreshTest(unittest.TestCase):
         dashboard.pages[1][0].color = "blue"
         previous = daemon.render(dashboard.pages[0], "black")
         dashboard.switcher.next()
-        image, shown = daemon.refresh(screen, dashboard, previous, 0)
+        image, shown = daemon.refresh(screen, dashboard, previous)
         self.assertEqual(shown, 1)
         self.assertEqual(image.getpixel((0, 0)), (0, 0, 255))
         self.assertEqual(screen.sent, [(0, 0, (WIDTH, 10))])
 
-    def test_a_page_change_catches_changes_outside_the_new_pages_bands(self):
+    def test_a_page_change_catches_changes_outside_the_new_pages_widgets(self):
         """Areas the old page used must be redrawn even if the new page has no widget there."""
         # The old page had a widget lower on the screen: it must be erased even
-        # though the new page's bands do not cover that area.
+        # though no widget of the new page is there.
         dashboard, screen = self.make(), FakeScreen()
         low = FakeWidget("red", position=(0, 200))
         previous = daemon.render([low], "black")
         dashboard.switcher.next()
-        daemon.refresh(screen, dashboard, previous, 0)
+        daemon.refresh(screen, dashboard, previous)
         self.assertTrue(any(y <= 200 < y + size[1] for _, y, size in screen.sent))
+
+    def test_two_distant_changes_do_not_send_what_lies_between(self):
+        """A change at the top and one at the bottom make two boxes, not one tall one."""
+        top, bottom = FakeWidget("red", position=(0, 0)), FakeWidget("red", position=(0, 250))
+        dashboard, screen = daemon.Dashboard([[top, bottom]], PageSwitcher(1), "black"), FakeScreen()
+        previous = daemon.render(dashboard.pages[0], "black")
+        top.color = bottom.color = "blue"
+        daemon.refresh(screen, dashboard, previous)
+        # Each widget is 10 lines high here (see FakeWidget); nothing between is sent.
+        self.assertEqual([(y, size[1]) for _, y, size in screen.sent], [(0, 10), (250, 10)])
 
     def test_full_sends_the_whole_screen(self):
         """The --full option always sends everything."""
         dashboard, screen = self.make(), FakeScreen()
         previous = daemon.render(dashboard.pages[0], "black")
-        daemon.refresh(screen, dashboard, previous, 0, full=True)
+        daemon.refresh(screen, dashboard, previous, full=True)
         self.assertEqual(screen.sent, [(0, 0, (WIDTH, HEIGHT))])
 
     def test_only_the_current_page_is_updated(self):
         """Hidden pages do not read sensors."""
         dashboard = self.make()
-        daemon.refresh(FakeScreen(), dashboard, blank(), 0)
+        daemon.refresh(FakeScreen(), dashboard, blank())
         self.assertEqual([page[0].updates for page in dashboard.pages], [1, 0])
 
 
@@ -141,7 +150,7 @@ class StallLogTest(unittest.TestCase):
 
     def setUp(self):
         """One red widget that turns blue, so that exactly one band is sent."""
-        self.dashboard = daemon.Dashboard([[FakeWidget("red")]], [[(0, 10)]],
+        self.dashboard = daemon.Dashboard([[FakeWidget("red")]],
                                           PageSwitcher(1), "black")
         self.previous = daemon.render(self.dashboard.pages[0], "black")
         self.dashboard.pages[0][0].color = "blue"
@@ -152,7 +161,7 @@ class StallLogTest(unittest.TestCase):
     def refresh_at(self, *clock, screen):
         """Run refresh() with time.monotonic() returning the given values, in order."""
         with mock.patch.object(daemon.time, "monotonic", side_effect=clock):
-            return daemon.refresh(screen, self.dashboard, self.previous, 0)
+            return daemon.refresh(screen, self.dashboard, self.previous)
 
     def test_a_slow_send_is_logged_with_its_duration(self):
         """A send longer than SLOW_SECONDS is reported; the picture is still returned."""
@@ -211,21 +220,6 @@ class HotkeyBindingsTest(unittest.TestCase):
         self.assertEqual(daemon.hotkey_bindings(settings, PageSwitcher(1)), [])
 
 
-class ConfigIntegrationTest(unittest.TestCase):
-    def test_bands_follow_each_pages_layout(self):
-        """Each page has its own bands, from its own widgets."""
-        settings = Config(pages=[
-            Page("Top", [WidgetConfig("a", "ram", 0, 0)]),
-            Page("Bottom", [WidgetConfig("b", "ram", 0, 200)]),
-        ])
-        from usb_dashboard import layout
-        self.assertEqual([layout.bands(page.boxes()) for page in settings.pages],
-                         [[(0, 53)], [(200, 253)]])
-        self.assertIsNotNone(config)  # the module under test imports it
-
-
-
-
 # run() loops until an error, by design. To test it, the wait between two turns is
 # replaced by a function that raises StopRun: that ends the loop after the number of
 # turns the test wants, with no real waiting.
@@ -244,7 +238,7 @@ class RunTest(unittest.TestCase):
         patcher = mock.patch.object(daemon, "Screen", return_value=self.screen)
         self.screen_class = patcher.start()
         self.addCleanup(patcher.stop)
-        self.dashboard = daemon.Dashboard([[FakeWidget("red")]], [[(0, 10)]],
+        self.dashboard = daemon.Dashboard([[FakeWidget("red")]],
                                           PageSwitcher(1), "black")
         self.args = SimpleNamespace(port="COM9", brightness=40, interval=5.0, full=False)
         # run() logs "screen connected": keep that out of the test run's output.
@@ -450,7 +444,7 @@ class SuperviseTest(unittest.TestCase):
 
     def setUp(self):
         """A dashboard, the daemon's options, no real sleeping and captured messages."""
-        self.dashboard = daemon.Dashboard([[FakeWidget()]], [[(0, 10)]], PageSwitcher(1), "black")
+        self.dashboard = daemon.Dashboard([[FakeWidget()]], PageSwitcher(1), "black")
         self.args = SimpleNamespace(no_retry=False)
         self.output = io.StringIO()
         for patcher in (mock.patch.object(daemon.time, "sleep"),
@@ -636,7 +630,7 @@ class RunAnnouncesTest(unittest.TestCase):
     def test_connection_is_announced_after_the_first_picture(self):
         """on_connected is called once, after the first picture went through."""
         screen = mock.MagicMock()
-        dashboard = daemon.Dashboard([[FakeWidget()]], [[(0, 10)]], PageSwitcher(1), "black")
+        dashboard = daemon.Dashboard([[FakeWidget()]], PageSwitcher(1), "black")
         args = SimpleNamespace(port="COM7", brightness=50, interval=5.0, full=False)
         calls, output = [], io.StringIO()
         with mock.patch.object(daemon, "Screen", return_value=screen), \
@@ -713,7 +707,7 @@ class PageIntervalTest(unittest.TestCase):
     def test_run_waits_the_page_interval(self):
         """The loop sleeps the shorter time the page asks for."""
         screen = mock.MagicMock()
-        dashboard = daemon.Dashboard([[TimedWidget(1.0)]], [[(0, 10)]], PageSwitcher(1), "black")
+        dashboard = daemon.Dashboard([[TimedWidget(1.0)]], PageSwitcher(1), "black")
         args = SimpleNamespace(port="COM9", brightness=50, interval=5.0, full=False)
         with mock.patch.object(daemon, "Screen", return_value=screen), \
                 mock.patch("sys.stdout", io.StringIO()), \
