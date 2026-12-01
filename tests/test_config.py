@@ -336,6 +336,24 @@ class PagesTest(unittest.TestCase):
         grouped = [action for actions in config.HOTKEY_GROUPS.values() for action in actions]
         self.assertEqual(sorted(grouped), sorted(config.HOTKEY_ACTIONS))
 
+    def test_an_invalid_file_can_be_read_without_validation(self):
+        """The editor opens a file that breaks the rules so that it can be fixed."""
+        # Two widgets at the same place: readable, but rejected by check().
+        overlapping = ('<dashboard><widgets><widget id="a" type="ram" x="0" y="0"/>'
+                       '<widget id="b" type="ram" x="0" y="0"/></widgets></dashboard>')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.xml"
+            path.write_text(overlapping, encoding="utf-8")
+            # Normal loading refuses the file (ConfigError is a SystemExit)...
+            with self.assertRaises(SystemExit):
+                config.load(path)
+            # ...but the editor's way of loading returns what is in it.
+            loaded = config.load(path, validate=False)
+        self.assertEqual([w.id for w in loaded.pages[0].widgets], ["a", "b"])
+        # The problem is still there to be reported when the user tries to save.
+        with self.assertRaises(ValueError):
+            loaded.check()
+
     def test_page_names_must_be_unique(self):
         """Pages are chosen by name in the editor, so names cannot repeat."""
         with self.assertRaises(ValueError):

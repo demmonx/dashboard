@@ -268,11 +268,13 @@ def current() -> Config:
     return _current if _current is not None else load(None)
 
 
-def load(path: str | Path | None) -> Config:
+def load(path: str | Path | None, validate: bool = True) -> Config:
     """Read the configuration file and make it the current one.
 
     A missing default file gives the default settings; a missing file given
-    explicitly is an error.
+    explicitly is an error. With validate=False the file is only read, not checked
+    (overlapping widgets, shortcuts used twice...) and not made the current
+    configuration: the editor uses it to open a file that needs fixing.
     """
     global _current
     # Start from the defaults: whatever the file does not say keeps its default.
@@ -281,7 +283,8 @@ def load(path: str | Path | None) -> Config:
     if file.exists():
         try:
             _apply(config, ET.parse(file).getroot())
-            config.check()
+            if validate:
+                config.check()
         except ET.ParseError as error:
             raise ConfigError(f"{file}: invalid XML ({error})") from error
         except ValueError as error:
@@ -291,7 +294,8 @@ def load(path: str | Path | None) -> Config:
         # The user asked for this very file: silently using the defaults instead
         # would hide a typo in the path.
         raise ConfigError(f"Configuration file not found: {file}")
-    _current = config
+    if validate:
+        _current = config
     return config
 
 

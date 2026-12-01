@@ -35,6 +35,16 @@ MINUTES_STEP = 1
 MIN_MINUTES, MAX_MINUTES = 1, 600
 
 
+def run_in_thread(function: Callable[[], None]) -> None:
+    """Run a function in a background thread that never keeps the program alive."""
+    # A separate function so that the tests can run the work at once instead.
+    threading.Thread(target=function, name="timer-ring", daemon=True).start()
+
+
+# Silence between two beeps of the end-of-countdown ring, in seconds.
+BEEP_GAP = 0.3
+
+
 class Stopwatch:
     """Elapsed time that can be started, paused, resumed and reset.
 
@@ -156,6 +166,10 @@ class Timer(Widget):
         self.countdown = options["mode"] == "countdown"
         self.total = int(options["minutes"]) * 60
         self.beep = bool(options["beep"])
+        self.beep_count = int(options["beep_count"])
+        self.beep_seconds = int(options["beep_seconds"])
+        # Set to stop a ring in progress (reset, or more time added): see ring().
+        self._silence = threading.Event()
         self.watch = Stopwatch(clock)
         self._beeped = False  # the end of a countdown beeps once, not at every refresh
         _timers.add(self)
@@ -208,11 +222,13 @@ class Timer(Widget):
         # elapsed simply ends at the next refresh).
         if not self.finished():
             self._beeped = False
+            self._silence.set()
 
     def reset(self) -> None:
         """Back to the start, stopped."""
         self.watch.reset()
         self._beeped = False
+        self._silence.set()  # a ring still going on stops after its current beep
 
     def refresh_seconds(self) -> float | None:
         """One refresh a second while the time is flowing, so the seconds tick."""
@@ -227,10 +243,24 @@ class Timer(Widget):
             if self.watch.running:
                 self.watch.toggle()  # freeze at zero instead of counting on
             if self.beep and winsound is not None:
-                try:
-                    winsound.Beep(880, 400)
-                except RuntimeError:
-                    pass  # no sound device: the red "DONE" is enough
+                self._silence.clear()
+                # In a thread of its own: the beeps last several seconds, and update() runs
+                # in the thread that draws the screen, which must not freeze meanwhile.
+                run_in_thread(self.ring)
+
+    def ring(self) -> None:
+        """Play the end-of-countdown beeps, one after the other, until done or silenced."""
+        for number in range(self.beep_count):
+            if self._silence.is_set():
+                return
+            try:
+                winsound.Beep(880, self.beep_seconds * 1000)  # the duration is in ms
+            except RuntimeError:
+                return  # no sound device: the red "DONE" is enough
+            # A short silence between beeps, so that they are heard as separate ones
+            # (not after the last: nothing follows it).
+            if number < self.beep_count - 1:
+                time.sleep(BEEP_GAP)
 
     # --- Drawing -----------------------------------------------------------------
 

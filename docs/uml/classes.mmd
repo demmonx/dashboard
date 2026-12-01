@@ -130,6 +130,7 @@ classDiagram
         +hotkey_vars
         +pages
         +path
+        +path_label
         +tabs
         +kinds()
         +variables()
@@ -158,6 +159,8 @@ classDiagram
         +remove_widget()
         +show(settings)
         +reload()
+        +use_defaults()
+        +open_file()
         +collect()
         +save()
     }
@@ -363,7 +366,10 @@ classDiagram
     class Timer {
         +type
         -_beeped
+        -_silence
         +beep
+        +beep_count
+        +beep_seconds
         +countdown
         +label
         +total
@@ -377,6 +383,7 @@ classDiagram
         +reset()
         +refresh_seconds()
         +update()
+        +ring()
         +display_time()
         +status()
         +draw(draw)

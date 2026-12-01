@@ -26,7 +26,7 @@ time zones, the weather of two cities, two drives...).
 | `audio` | default output and input devices | output, input |
 | `graph` | a curve of the last minutes of CPU, GPU, RAM or network traffic | value, minutes (1-60) |
 | `processes` | the programs using the most CPU or memory | sort by, rows (1-5) |
-| `timer` | a countdown or a stopwatch, driven by shortcuts | label, mode, minutes, beep |
+| `timer` | a countdown or a stopwatch, driven by shortcuts | label, mode, minutes, beep, beep_count, beep_seconds |
 | `forecast` | the next hours or days of a city (Open-Meteo) | city, latitude, longitude, hourly/daily, columns |
 | `rss` | the latest headlines of an RSS or Atom feed | feed address, title, up to 10 headlines, refresh |
 
@@ -53,7 +53,8 @@ Details worth knowing:
   within 1 and 600, for a countdown; a stopwatch ignores them, and the change lasts
   until the daemon restarts, the file keeps the length a new countdown starts with).
   They act on every timer. While a timer runs, its page refreshes every second
-  instead of every 5; in countdown mode it beeps once at zero (option).
+  instead of every 5; in countdown mode it beeps at zero (3 beeps of 2 seconds by default;
+  the number and length are options).
 - **News feed**: only `http` and `https` addresses are accepted, the download is
   limited to 1 MB, and feeds that declare XML entities are refused (a protection
   against a classic denial-of-service trick). Only the titles are shown.
@@ -112,14 +113,16 @@ console, messages and errors are written to `%LOCALAPPDATA%\usb-dashboard\daemon
 To control the daemon once it is installed, use the PowerShell script (no administrator
 rights needed):
 
-    .\tools\daemon.ps1 status              # task, process, screen state, last log lines
-    .\tools\daemon.ps1 restart             # after changing the configuration
-    .\tools\daemon.ps1 stop                # stop it (also a copy started by hand)
-    .\tools\daemon.ps1 start
-    .\tools\daemon.ps1 logs -Follow        # watch the log (-Lines 50 for more)
-    .\tools\daemon.ps1 install             # same as: python -m usb_dashboard.autostart install
-    .\tools\daemon.ps1 uninstall
-    .\tools\daemon.ps1 help
+    .\tools\usb_dashboard.ps1 status              # task, process, screen state, last log lines
+    .\tools\usb_dashboard.ps1 restart             # after changing the configuration
+    .\tools\usb_dashboard.ps1 stop                # stop it (also a copy started by hand)
+    .\tools\usb_dashboard.ps1 start
+    .\tools\usb_dashboard.ps1 logs -Follow        # watch the log (-Lines 50 for more)
+    .\tools\usb_dashboard.ps1 install             # same as: python -m usb_dashboard.autostart install
+    .\tools\usb_dashboard.ps1 uninstall
+    .\tools\usb_dashboard.ps1 editor              # open the graphical editor
+    .\tools\usb_dashboard.ps1 editor -Config my.xml   # ... on a given configuration file
+    .\tools\usb_dashboard.ps1 help
 
 Only one program can use the screen and the shortcuts: stop a daemon started by hand
 before the task starts, and close UsbMonitor (35inchENG), which may also start with
@@ -187,7 +190,7 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
 tests/                  unit tests (python -m unittest discover -s tests -t .)
                         (test_popup_functional.py opens the real notice window: it runs
                         only with USB_DASHBOARD_GUI_TESTS=1, on a Windows desktop)
-tools/                  rule checks, UML generator, daemon.ps1 (control the start-up daemon)
+tools/                  rule checks, UML generator, usb_dashboard.ps1 (control the start-up daemon)
 docs/uml/               generated UML diagrams (Mermaid)
 ```
 
