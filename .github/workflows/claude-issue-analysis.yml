@@ -27,7 +27,9 @@ jobs:
             A problem report has been labeled for analysis: issue #${{ github.event.issue.number }}
             Title: ${{ github.event.issue.title }}
 
-            1. Read the description and restate the problem in your own words.
+            1. First run `gh issue view ${{ github.event.issue.number }} --comments` to read
+               the full description and the comments. Base the analysis on them: the title
+               alone can be short or contain typos. Then restate the problem in your own words.
             2. Search the codebase for the areas most likely involved.
             3. Suggest a probable root cause and a possible fix.
             4. Assess the severity (blocking / major / minor).
