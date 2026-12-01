@@ -1,0 +1,35 @@
+name: Claude - Problem Report Analysis
+
+# Runs only when someone adds the "claude" label to an issue.
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: read        # switch to write if Claude should propose a fix (branch + PR)
+  issues: write         # comment / label
+  pull-requests: write
+  id-token: write
+
+jobs:
+  analyze:
+    if: github.event.label.name == 'claude'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            A problem report has been labeled for analysis: issue #${{ github.event.issue.number }}
+            Title: ${{ github.event.issue.title }}
+
+            1. Read the description and restate the problem in your own words.
+            2. Search the codebase for the areas most likely involved.
+            3. Suggest a probable root cause and a possible fix.
+            4. Assess the severity (blocking / major / minor).
+            5. Post everything as a single comment on the issue.
+          claude_args: |
+            --allowedTools "Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Read,Grep,Glob"
