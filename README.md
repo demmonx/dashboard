@@ -28,7 +28,7 @@ time zones, the weather of two cities, two drives...).
 | `processes` | the programs using the most CPU or memory | sort by, rows (1-5) |
 | `timer` | a countdown or a stopwatch, driven by shortcuts | label, mode, minutes, beep |
 | `forecast` | the next hours or days of a city (Open-Meteo) | city, latitude, longitude, hourly/daily, columns |
-| `rss` | the latest headlines of an RSS or Atom feed | feed address, title, headlines, refresh |
+| `rss` | the latest headlines of an RSS or Atom feed | feed address, title, up to 10 headlines, refresh |
 
 Without latitude and longitude, the city of the weather and forecast widgets is looked
 up by name. The last five kinds (graph to rss) are not in the default layout: add them from

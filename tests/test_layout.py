@@ -115,3 +115,32 @@ class BandsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HeadlineMetricsTest(unittest.TestCase):
+    """layout.headline_metrics(): the text scales with the number of headlines."""
+
+    def test_one_headline_gets_the_largest_text(self):
+        """A single line is capped, not stretched over the whole card."""
+        self.assertEqual(layout.headline_metrics(1, 200),
+                         (layout.MAX_HEADLINE_FONT, layout.MAX_HEADLINE_SPACING))
+
+    def test_ten_headlines_fit_in_the_card(self):
+        """The last baseline stays inside the card, with the font below the spacing."""
+        font, spacing = layout.headline_metrics(10, 200)
+        self.assertLessEqual(layout.HEADLINES_TOP + 9 * spacing, 200 - layout.HEADLINES_BOTTOM_MARGIN)
+        self.assertLess(font, spacing)
+
+    def test_more_headlines_never_grow_the_text(self):
+        """The font and the spacing only shrink as headlines are added."""
+        results = [layout.headline_metrics(n, 200) for n in range(1, 11)]
+        self.assertEqual(results, sorted(results, reverse=True))
+
+    def test_the_font_has_a_floor(self):
+        """A tiny card does not give an unreadable font."""
+        self.assertEqual(layout.headline_metrics(10, 60)[0], layout.MIN_HEADLINE_FONT)
+
+    def test_the_catalog_allows_ten_headlines_by_default(self):
+        """The news feed offers up to 10 headlines and shows 10 by default."""
+        option = next(o for o in catalog.TYPES["rss"].options if o.name == "count")
+        self.assertEqual((option.default, option.maximum), ("10", 10))

@@ -126,12 +126,13 @@ TYPES: dict[str, WidgetType] = {t.name: t for t in (
         Option("mode", "Forecast", "choice", "hourly", choices=("hourly", "daily")),
         Option("count", "Columns", "int", "6", minimum=2, maximum=8),
     )),
-    # Full width too, since headlines are long. Five lines of 15 pixels fill the card.
-    WidgetType("rss", "News feed", (471, 100), (
+    # Full width too, since headlines are long. 200 pixels leave room for ten lines
+    # (see layout.headline_metrics, which shrinks the text as headlines are added).
+    WidgetType("rss", "News feed", (471, 200), (
         Option("url", "Feed address", "text", "https://feeds.bbci.co.uk/news/world/rss.xml"),
         # Empty: the feed's own title is shown.
         Option("title", "Title", "text", ""),
-        Option("count", "Headlines", "int", "5", minimum=1, maximum=5),
+        Option("count", "Headlines", "int", "10", minimum=1, maximum=10),
         Option("refresh_minutes", "Refresh (minutes)", "int", "15", minimum=1, maximum=1440),
     )),
 )}
