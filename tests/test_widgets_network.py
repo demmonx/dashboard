@@ -331,6 +331,15 @@ class RssWidgetTest(unittest.TestCase):
         widget.feed_title, widget.headlines = "World News", ["One", "Two", "Three"]
         self.assertEqual(paint(widget)[1], ["WORLD NEWS", "•", "One", "•", "Two"])
 
+    def test_draws_up_to_ten_headlines(self):
+        """The default is ten headlines, all drawn inside the card."""
+        widget = self.make()
+        widget.feed_title, widget.headlines = "News", [f"H{n}" for n in range(12)]
+        texts = paint(widget)[1]
+        self.assertEqual(texts.count("•"), 10)
+        self.assertIn("H9", texts)
+        self.assertNotIn("H10", texts)
+
     def test_the_title_option_wins(self):
         """The user's title replaces the feed's own."""
         widget = self.make(title="Daily")

@@ -18,6 +18,7 @@ import time
 import xml.etree.ElementTree as ET
 
 from usb_dashboard.drawing import card, fit, get_font
+from usb_dashboard.layout import headline_metrics
 from usb_dashboard.palette import MUTED, TEXT
 from usb_dashboard.web import get_bytes
 
@@ -114,14 +115,15 @@ class Rss(Widget):
         # The option wins over the feed's own name, so the user can shorten it.
         title = self.title_option or self.feed_title or "NEWS"
         card(draw, (0, 0, width - 1, height - 1), fit(draw, title.upper(), get_font(13), 300))
-        font = get_font(14, "SemiCondensed")
+        # The text scales with the number of headlines asked for (see layout.py).
+        size, spacing = headline_metrics(self.count, height)
+        font = get_font(size, "SemiCondensed")
         if not self.headlines:
             draw.text((8, 40), "waiting for the feed…", font=font, fill=MUTED, anchor="ls")
             return
-        # Lines are 15 pixels apart: five of them fill the card exactly, which is why
-        # the "Headlines" option stops at 5.
         for index, headline in enumerate(self.headlines[:self.count]):
+            y = 38 + index * spacing
             # A bullet, then the headline cut to fit: they are long, the screen is not.
-            draw.text((8, 36 + index * 15), "•", font=font, fill=MUTED, anchor="ls")
-            draw.text((20, 36 + index * 15), fit(draw, headline, font, width - 30),
+            draw.text((8, y), "•", font=font, fill=MUTED, anchor="ls")
+            draw.text((20, y), fit(draw, headline, font, width - 30),
                       font=font, fill=TEXT, anchor="ls")

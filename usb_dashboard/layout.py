@@ -137,3 +137,29 @@ def bands(boxes: Mapping[str, Box]) -> list[tuple[int, int]]:
         else:
             merged.append([top, bottom])
     return [(top, bottom) for top, bottom in merged]
+
+
+# The news feed: the first baseline, the room kept under the last one, and the
+# limits of the text. The font only grows by a couple of points over the original
+# 14, because that size was already almost right.
+HEADLINES_TOP = 38
+HEADLINES_BOTTOM_MARGIN = 5
+MAX_HEADLINE_FONT = 16
+MIN_HEADLINE_FONT = 9
+MAX_HEADLINE_SPACING = 22
+
+
+def headline_metrics(count: int, height: int) -> tuple[int, int]:
+    """The (font size, line spacing) that fit `count` headlines in a card `height` high.
+
+    Few headlines get the largest font and generous spacing; many of them are
+    squeezed together and the font shrinks with the spacing, so that the last
+    baseline always stays inside the card.
+    """
+    room = height - HEADLINES_BOTTOM_MARGIN - HEADLINES_TOP
+    # n lines have n - 1 gaps between their baselines; one line has none to limit.
+    spacing = room // (count - 1) if count > 1 else MAX_HEADLINE_SPACING
+    spacing = min(spacing, MAX_HEADLINE_SPACING)
+    # A font one pixel smaller than the spacing leaves a hairline between lines.
+    font = max(MIN_HEADLINE_FONT, min(MAX_HEADLINE_FONT, spacing - 1))
+    return font, spacing
