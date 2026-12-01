@@ -85,6 +85,29 @@ class ProjectCheckTest(unittest.TestCase):
         self.write("a.py", "x = 1\ny = 2\nz = 3\n")
         self.assertEqual(len(check_rules.check_comments(self.root)), 1)
 
+    def test_tests_are_not_counted_in_the_comment_ratio(self):
+        """Uncommented tests do not make a well commented project fail."""
+        self.write("a.py", '"""Doc."""\n# one\n# two\nx = 1\n')
+        self.write("tests/test_a.py", "x = 1\ny = 2\nz = 3\nw = 4\n")
+        self.assertEqual(check_rules.check_comments(self.root), [])
+
+    def test_production_code_is_still_counted(self):
+        """The ratio still applies outside the tests folder, tools included."""
+        self.write("tools/t.py", "x = 1\ny = 2\nz = 3\n")
+        # Well commented tests must not rescue badly commented production code.
+        self.write("tests/test_a.py", '"""Doc."""\n# one\n# two\n# three\nx = 1\n')
+        self.assertEqual(len(check_rules.check_comments(self.root)), 1)
+
+    def test_a_project_with_only_tests_has_nothing_to_measure(self):
+        """No production code: the ratio is vacuously met."""
+        self.write("tests/test_a.py", "x = 1\n")
+        self.assertEqual(check_rules.check_comments(self.root), [])
+
+    def test_is_test_file_looks_at_every_level(self):
+        """A file anywhere under a folder named tests is a test file."""
+        self.assertTrue(check_rules.is_test_file(self.root / "tests" / "sub" / "x.py", self.root))
+        self.assertFalse(check_rules.is_test_file(self.root / "pkg" / "x.py", self.root))
+
     def test_language_flags_accented_letters(self):
         """A line with an accented letter is reported with its position."""
         self.write("a.py", "# caf\u00e9\nx = 1\n")

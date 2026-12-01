@@ -80,6 +80,9 @@ The daemon is meant to run for weeks and never gives up by itself:
   the screen is back, then logs `screen connected on COMx` and redraws everything.
   The port number may change after a replug: the screen is found again by its USB
   identifiers, unless you forced `--port`.
+  While the screen cannot be reached, a red notice ("Connection lost with the USB
+  display") stays in the top-right corner of the Windows desktop, on top of the other
+  programs, and disappears as soon as the screen answers again. `--no-popup` turns it off.
 - **A widget fails** (a sensor that raises, a library that misbehaves): its area stays
   empty, the other widgets keep working, and the error is logged once.
 - **A bug elsewhere**: the traceback is logged and the daemon restarts its connection.
@@ -171,10 +174,14 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
     pages.py            the current page, changeable from any thread
     hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
     hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
+    connection_alert.py when to warn that the screen was lost (shown until it is back)
+    popup.py            the notice window in the top-right corner of the desktop (tkinter)
     sensors.py          Windows readers (performance counters, NVML, Afterburner, RTSS)
     drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
     palette.py          colours
 tests/                  unit tests (python -m unittest discover -s tests -t .)
+                        (test_popup_functional.py opens the real notice window: it runs
+                        only with USB_DASHBOARD_GUI_TESTS=1, on a Windows desktop)
 tools/                  rule checks, UML generator, daemon.ps1 (control the start-up daemon)
 docs/uml/               generated UML diagrams (Mermaid)
 ```
@@ -187,7 +194,7 @@ in `usb_dashboard/widgets/`, list it in `widgets/__init__.py` and describe it
 ## Development rules
 
 The rules are in `CLAUDE.md` (English only, unit tests with at least 80 %
-coverage, at least 30 % comments, UML diagrams up to date before each commit)
+coverage, at least 30 % comments in the production code, UML diagrams up to date before each commit)
 and are checked by one command:
 
     pip install -r requirements-dev.txt

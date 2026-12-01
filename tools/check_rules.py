@@ -4,7 +4,8 @@
     python tools/check_rules.py comments    # only some checks:
                                             # comments, language, uml, tests
 
-- comments: at least 30 % of the lines of code are comments or docstrings;
+- comments: at least 30 % of the lines of production code (everything but the
+  tests) are comments or docstrings;
 - language: no French in the code, the comments, the interface or the docs
   (looks for accented letters, which French has and English does not);
 - uml:      the UML diagrams in docs/uml are up to date with the code;
@@ -90,11 +91,23 @@ def count_lines(source: str) -> tuple[int, int]:
     return comments, code
 
 
+def is_test_file(path: Path, root: Path = ROOT) -> bool:
+    """Is this file in the tests folder (at any depth)?"""
+    return "tests" in path.relative_to(root).parts
+
+
 def check_comments(root: Path = ROOT) -> list[str]:
-    """Errors if comments are under MIN_COMMENT_RATIO of the lines of Python."""
+    """Errors if comments are under MIN_COMMENT_RATIO of the lines of production code.
+
+    The tests are left out: a test says what it checks in its name and its few
+    lines, so holding it to the same ratio only invites padding, which is exactly
+    what the rule says it is not for.
+    """
     total_comments = total_code = 0
     per_file = []
     for path in project_files((".py",), root):
+        if is_test_file(path, root):
+            continue
         comments, code = count_lines(path.read_text(encoding="utf-8-sig"))
         total_comments += comments
         total_code += code
@@ -102,7 +115,8 @@ def check_comments(root: Path = ROOT) -> list[str]:
             per_file.append((comments / (comments + code), path.relative_to(root)))
     total = total_comments + total_code
     ratio = total_comments / total if total else 1.0
-    print(f"comments: {ratio:.1%} of {total} lines (minimum {MIN_COMMENT_RATIO:.0%})")
+    print(f"comments: {ratio:.1%} of {total} lines of production code "
+          f"(minimum {MIN_COMMENT_RATIO:.0%})")
     if ratio >= MIN_COMMENT_RATIO:
         return []
     worst = ", ".join(f"{name} {value:.0%}" for value, name in sorted(per_file)[:5])

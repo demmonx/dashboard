@@ -66,6 +66,29 @@ classDiagram
     }
     class ConfigError {
     }
+    class ConnectionAlert {
+        +popup
+        +text
+        +lost(reason)
+        +restored()
+    }
+    class CornerPopup {
+        +api
+        +brush
+        +font
+        +hwnd
+        +requests
+        +text
+        +visible
+        +show(text)
+        +hide()
+        +run()
+        +window_procedure(hwnd, message, wparam, lparam)
+        +serve()
+        +place(text)
+        +measure(text)
+        +paint(hwnd)
+    }
     class Cpu {
         +type
         +base_mhz
@@ -239,6 +262,9 @@ classDiagram
         +minimum
         +maximum
     }
+    class PAINTSTRUCT {
+        -_fields_
+    }
     class Page {
         +name
         +widgets
@@ -270,6 +296,10 @@ classDiagram
         -_pdh
         -_query
         +read()
+    }
+    class Popup {
+        +show(text)
+        +hide()
     }
     class Processes {
         +type
@@ -344,6 +374,9 @@ classDiagram
         +display_time()
         +status()
         +draw(draw)
+    }
+    class WNDCLASSW {
+        -_fields_
     }
     class Weather {
         +type
