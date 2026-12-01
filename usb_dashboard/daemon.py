@@ -33,6 +33,7 @@ import argparse
 import sys
 import time
 import traceback
+import weakref
 from datetime import datetime
 from pathlib import Path
 from collections.abc import Callable
@@ -60,14 +61,20 @@ from usb_dashboard.usb_screen import (
 if TYPE_CHECKING:
     from usb_dashboard.widgets import Widget
 
-# Five seconds is a compromise: often enough that a usage figure feels live, and
-# rare enough that the serial link (the bottleneck) is mostly idle.
-REFRESH_SECONDS = 5.0
+# The wait between the start of two refreshes, in seconds. Sending a changed area
+# takes a good part of it (the serial link needs about 2.5 s for a whole screen), so a
+# much shorter period would not be kept while figures change. How often the sensors are
+# read is separate: see Widget.update_seconds.
+REFRESH_SECONDS = 3.0
 WAIT_SECONDS = 5  # between two attempts to open the screen again
 # A full picture takes about 2.5 s to send and a widget is drawn in milliseconds, so
 # anything slower than this is a stall (a serial link or a driver not answering). It is
 # logged with its duration, so that a stall can be matched with Windows events later.
 SLOW_SECONDS = 4.0
+
+# When each widget last read its data (monotonic seconds). Weak keys, so that the widgets
+# of a configuration that is no longer used do not stay alive here.
+_last_update: "weakref.WeakKeyDictionary[Widget, float]" = weakref.WeakKeyDictionary()
 
 # Widgets whose failure has already been reported, so that a widget that fails at every
 # refresh (every 5 seconds, for days) fills the log with one line, not thousands.
@@ -92,15 +99,30 @@ class Dashboard:
     background: str  # the screen's background colour
 
 
+def update_due(widget: Widget) -> bool:
+    """Whether the widget must read its data now, and note the time if so."""
+    # No clock to read for a widget that updates at every refresh: it is the common
+    # case for the cheap ones, and it keeps their refresh free of any bookkeeping.
+    if widget.update_seconds <= 0:
+        return True
+    now = time.monotonic()
+    last = _last_update.get(widget)
+    if last is not None and now - last < widget.update_seconds:
+        return False  # read recently enough: draw with the figures it already has
+    _last_update[widget] = now
+    return True
+
+
 def render(widgets: list[Widget], background: str) -> Image.Image:
-    """Read fresh data, draw each widget in its own image and place it on the screen."""
+    """Read fresh data (when due), draw each widget in its own image and place it on the screen."""
     image = Image.new("RGB", (WIDTH, HEIGHT), background)
     for widget in widgets:
         # One broken widget (a sensor that raises, a library that misbehaves) must
         # not take the whole dashboard down: its area stays empty and the others
         # keep working. The error is reported once, so that it can be fixed.
         try:
-            widget.update()
+            if update_due(widget):
+                widget.update()
             # Each widget draws with (0, 0) at its own corner and cannot paint
             # outside its rectangle, which is what lets the user move widgets
             # around freely.
@@ -327,7 +349,7 @@ def main() -> None:
     parser.add_argument("--port", help="serial port (detected if omitted), e.g. COM3")
     parser.add_argument("--brightness", type=int, default=60, help="0 to 100")
     parser.add_argument("--interval", type=float, default=REFRESH_SECONDS,
-                        help="seconds between two updates (default 5)")
+                        help="seconds between two refreshes (default 3)")
     parser.add_argument("--full", action="store_true",
                         help="send the whole screen every time (slower)")
     parser.add_argument("--wait", action="store_true",

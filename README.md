@@ -52,8 +52,9 @@ Details worth knowing:
   does both), pause, resume, reset, and more / fewer minutes (one minute at a time,
   within 1 and 600, for a countdown; a stopwatch ignores them, and the change lasts
   until the daemon restarts, the file keeps the length a new countdown starts with).
-  They act on every timer. While a timer runs, its page refreshes every second
-  instead of every 5; in countdown mode it beeps at zero (3 beeps of 2 seconds by default;
+  They act on every timer. While a timer runs, its page is refreshed at least every second
+  (even with a longer `--interval`), while the other widgets still read their sensors
+  at most every 2 seconds; in countdown mode it beeps at zero (3 beeps of 2 seconds by default;
   the number and length are options).
 - **News feed**: only `http` and `https` addresses are accepted, the download is
   limited to 1 MB, and feeds that declare XML entities are refused (a protection

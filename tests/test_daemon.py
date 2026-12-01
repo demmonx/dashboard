@@ -26,6 +26,7 @@ class FakeWidget:
 
     size = (20, 10)
     id = "fake"
+    update_seconds = 0.0  # reads at every refresh, like a clock
 
     def __init__(self, color="red", position=(0, 0)):
         self.color = color
@@ -68,6 +69,33 @@ class RenderTest(unittest.TestCase):
         self.assertEqual(image.getpixel((30, 40)), (255, 0, 0))  # its corner
         self.assertEqual(image.getpixel((29, 40)), (0, 0, 0))  # just outside
         self.assertEqual(image.getpixel((50, 40)), (0, 0, 0))  # past its width
+
+    def test_a_widget_reads_its_data_at_most_every_update_seconds(self):
+        """A refresh sooner than update_seconds draws with the figures already read."""
+        widget = FakeWidget("red")
+        widget.update_seconds = 2.0
+        with mock.patch.object(daemon.time, "monotonic", side_effect=[100.0, 101.0, 102.5]):
+            for _ in range(3):
+                daemon.render([widget], "black")
+        # Read at 100.0, skipped at 101.0 (1 s later), read again at 102.5.
+        self.assertEqual(widget.updates, 2)
+
+    def test_a_skipped_update_still_draws_the_widget(self):
+        """The widget stays on screen between two reads."""
+        widget = FakeWidget("red")
+        widget.update_seconds = 2.0
+        with mock.patch.object(daemon.time, "monotonic", side_effect=[50.0, 50.5]):
+            daemon.render([widget], "black")
+            image = daemon.render([widget], "black")
+        self.assertEqual(widget.updates, 1)
+        self.assertEqual(image.getpixel((0, 0)), (255, 0, 0))
+
+    def test_a_zero_update_seconds_reads_at_every_refresh(self):
+        """Clocks and timers are read each time."""
+        widget = FakeWidget("red")
+        daemon.render([widget], "black")
+        daemon.render([widget], "black")
+        self.assertEqual(widget.updates, 2)
 
     def test_background_fills_the_rest(self):
         """Where there is no widget, the background shows."""
