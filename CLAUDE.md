@@ -24,23 +24,28 @@ screen, the editor's labels and messages, command-line help, error messages).
   `python -m coverage report`). Never lower the threshold to make a change pass.
 - Not counted (see `.coveragerc`): the tests themselves, the graphical editor
   (`usb_dashboard/editor/`) and the Windows hardware readers
-  (`usb_dashboard/sensors.py`, `usb_dashboard/hotkey_listener.py`). Keep their
+  (`usb_dashboard/sensors.py`, `usb_dashboard/hotkey_listener.py`) and the
+  desktop notice window (`usb_dashboard/popup.py`). Keep their
   logic thin and move anything testable into a module that is counted (as
   `usb_dashboard/layout.py` does for the editor's geometry, and
   `usb_dashboard/hotkeys.py` for the shortcut parser).
-- Tests must not need the screen, the network or a GPU: fake them.
+- Tests must not need the screen, the network or a GPU: fake them. The one
+  exception is `tests/test_popup_functional.py`, which opens the real notice
+  window; it is skipped unless `USB_DASHBOARD_GUI_TESTS=1` is set, so the normal
+  run and the pre-commit hook never open a window.
 
 ## 3. At least 30 % comments
 
-At least 30 % of the non-blank lines of Python must be comments or docstrings
-(comment-only lines and docstring lines count; a trailing comment on a line of
-code does not).
+At least 30 % of the non-blank lines of production Python must be comments or
+docstrings (comment-only lines and docstring lines count; a trailing comment on a
+line of code does not). Production code is everything except `tests/`: the tests
+are not counted, so they need no comments beyond what helps the reader.
 
 - Write comments that explain **why**, constraints and non-obvious choices, not
   what the next line obviously does. Padding to hit the ratio is not the goal.
 - Every module, class and public function has a docstring.
-- The ratio is measured on the whole project; a file below 30 % is fine as long
-  as the project stays above, but new code should not drag it down.
+- The ratio is measured on the whole of the production code; a file below 30 % is
+  fine as long as it stays above, but new code should not drag it down.
 
 ## 4. UML diagrams up to date before each commit
 

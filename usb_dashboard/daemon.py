@@ -43,6 +43,7 @@ from PIL import Image, ImageDraw
 
 from usb_dashboard import config
 from usb_dashboard import history
+from usb_dashboard.connection_alert import ConnectionAlert
 from usb_dashboard import layout
 from usb_dashboard.pages import PageSwitcher
 from usb_dashboard.usb_screen import (
@@ -64,6 +65,10 @@ if TYPE_CHECKING:
 # rare enough that the serial link (the bottleneck) is mostly idle.
 REFRESH_SECONDS = 5.0
 WAIT_SECONDS = 5  # between two attempts to open the screen again
+# A full picture takes about 2.5 s to send and a widget is drawn in milliseconds, so
+# anything slower than this is a stall (a serial link or a driver not answering). It is
+# logged with its duration, so that a stall can be matched with Windows events later.
+SLOW_SECONDS = 4.0
 
 # Widgets whose failure has already been reported, so that a widget that fails at every
 # refresh (every 5 seconds, for days) fills the log with one line, not thousands.
@@ -190,7 +195,11 @@ def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: 
     # Read the page once: a shortcut may change it while we draw, and the picture
     # and the comparison below must agree on which page this refresh is about.
     index = dashboard.switcher.index
+    started = time.monotonic()
     image = render(dashboard.pages[index], dashboard.background)
+    drawn = time.monotonic() - started
+    if drawn > SLOW_SECONDS:
+        log(f"slow drawing: {drawn:.1f} s for page {index + 1}")
     if full:
         boxes = [(0, 0, WIDTH, HEIGHT)]
     else:
@@ -199,7 +208,19 @@ def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: 
         bands = [(0, HEIGHT)] if index != shown else dashboard.bands[index]
         boxes = changed_boxes(previous, image, bands)
     for box in boxes:
-        screen.show(image.crop(box), box[0], box[1])
+        started = time.monotonic()
+        try:
+            screen.show(image.crop(box), box[0], box[1])
+        except Exception as error:
+            # Logged here because supervise() only sees the error, not which part of
+            # the picture was being sent when the link failed or stalled.
+            elapsed = time.monotonic() - started
+            log(f"send failed after {elapsed:.1f} s, box {box} of page {index + 1}: "
+                f"{type(error).__name__}: {error}")
+            raise
+        elapsed = time.monotonic() - started
+        if elapsed > SLOW_SECONDS:
+            log(f"slow send: {elapsed:.1f} s for box {box} of page {index + 1}")
     return image, index
 
 
@@ -241,11 +262,12 @@ def run(dashboard: Dashboard, args, on_connected: Callable[[], None] | None = No
         screen.close()
 
 
-def supervise(dashboard: Dashboard, args) -> None:
+def supervise(dashboard: Dashboard, args, alert: ConnectionAlert | None = None) -> None:
     """Run the dashboard for ever, reconnecting after any failure.
 
     Returns only if retrying is turned off (--no-retry) and an error occurs, by
-    letting that error propagate. Ctrl+C always propagates.
+    letting that error propagate. Ctrl+C always propagates. `alert`, if given, shows
+    a notice on the Windows desktop for as long as the screen is unreachable.
     """
     # The last message printed, and whether the screen has worked since: a screen
     # that stays unplugged for an hour must not write 720 identical lines.
@@ -257,6 +279,8 @@ def supervise(dashboard: Dashboard, args) -> None:
     def connected() -> None:
         """The screen answered: the next failure is news again."""
         state["last"] = None
+        if alert:
+            alert.restored()
 
     while True:
         try:
@@ -270,6 +294,12 @@ def supervise(dashboard: Dashboard, args) -> None:
             if args.no_retry:
                 raise
             message = (str(error).splitlines() or [type(error).__name__])[0]
+            # Shown at every failed attempt, not only the first: the alert ignores
+            # repeats, and a daemon started while the screen is already missing
+            # must warn too, not only one that lost a screen that had worked. The
+            # notice does not carry the error's message: that goes to the log below.
+            if alert:
+                alert.lost()
             if message != state["last"]:
                 state["last"] = message
                 log(f"screen unavailable: {message} (retrying every {WAIT_SECONDS} s)")
@@ -281,6 +311,18 @@ def supervise(dashboard: Dashboard, args) -> None:
                 raise
             log("unexpected error, restarting:\n" + traceback.format_exc().rstrip())
         time.sleep(WAIT_SECONDS)
+
+
+def make_alert(args) -> ConnectionAlert | None:
+    """The desktop notice for a lost screen, or None if turned off (--no-popup)."""
+    if args.no_popup:
+        return None
+    # Imported here: it loads tkinter, which a run with --no-popup or --preview does
+    # not need (and which may be missing on a minimal Python install).
+    from usb_dashboard.popup import CornerPopup
+    popup = CornerPopup()
+    popup.start()
+    return ConnectionAlert(popup)
 
 
 def main() -> None:
@@ -297,6 +339,9 @@ def main() -> None:
                              "reconnecting is now the default")
     parser.add_argument("--no-retry", action="store_true",
                         help="stop at the first error instead of reconnecting (to debug)")
+    parser.add_argument("--no-popup", action="store_true",
+                        help="do not show a notice on the Windows desktop while "
+                             "the screen is unreachable")
     parser.add_argument("--preview", metavar="PNG",
                         help="save an image instead of using the screen")
     parser.add_argument("--page", type=int, default=1,
@@ -347,7 +392,7 @@ def main() -> None:
         HotkeyListener(bindings).start()
 
     try:
-        supervise(dashboard, args)
+        supervise(dashboard, args, make_alert(args))
     except KeyboardInterrupt:
         pass  # Ctrl+C is the normal way to stop: no traceback
 

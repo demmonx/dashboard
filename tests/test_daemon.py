@@ -136,6 +136,50 @@ class RefreshTest(unittest.TestCase):
         self.assertEqual([page[0].updates for page in dashboard.pages], [1, 0])
 
 
+class StallLogTest(unittest.TestCase):
+    """refresh() logs slow or failed sends, with the part of the picture concerned."""
+
+    def setUp(self):
+        """One red widget that turns blue, so that exactly one band is sent."""
+        self.dashboard = daemon.Dashboard([[FakeWidget("red")]], [[(0, 10)]],
+                                          PageSwitcher(1), "black")
+        self.previous = daemon.render(self.dashboard.pages[0], "black")
+        self.dashboard.pages[0][0].color = "blue"
+        output = mock.patch("sys.stdout", io.StringIO())
+        self.stdout = output.start()
+        self.addCleanup(output.stop)
+
+    def refresh_at(self, *clock, screen):
+        """Run refresh() with time.monotonic() returning the given values, in order."""
+        with mock.patch.object(daemon.time, "monotonic", side_effect=clock):
+            return daemon.refresh(screen, self.dashboard, self.previous, 0)
+
+    def test_a_slow_send_is_logged_with_its_duration(self):
+        """A send longer than SLOW_SECONDS is reported; the picture is still returned."""
+        # drawing takes 0.1 s, the send 6 s.
+        self.refresh_at(0.0, 0.1, 10.0, 16.0, screen=FakeScreen())
+        self.assertIn("slow send: 6.0 s for box (0, 0, 480, 10) of page 1", self.stdout.getvalue())
+
+    def test_a_fast_send_is_not_logged(self):
+        """Normal sends (about 2.5 s for a full screen) leave the log quiet."""
+        self.refresh_at(0.0, 0.1, 10.0, 12.5, screen=FakeScreen())
+        self.assertEqual(self.stdout.getvalue(), "")
+
+    def test_a_slow_drawing_is_logged(self):
+        """A widget that takes too long to draw is reported before the send."""
+        self.refresh_at(0.0, 7.0, 10.0, 10.5, screen=FakeScreen())
+        self.assertIn("slow drawing: 7.0 s for page 1", self.stdout.getvalue())
+
+    def test_a_failed_send_is_logged_then_raised(self):
+        """The failure is re-raised for supervise(), after the box and the time are logged."""
+        screen = mock.MagicMock()
+        screen.show.side_effect = OSError("port closed")
+        with self.assertRaises(OSError):
+            self.refresh_at(0.0, 0.1, 10.0, 12.0, screen=screen)
+        self.assertIn("send failed after 2.0 s, box (0, 0, 480, 10) of page 1: OSError: port closed",
+                      self.stdout.getvalue())
+
+
 class HotkeyBindingsTest(unittest.TestCase):
     """hotkey_bindings(): the shortcuts to listen for, and what they do."""
 
@@ -280,6 +324,11 @@ class MainTest(unittest.TestCase):
         patcher = mock.patch.object(daemon.time, "sleep")
         self.sleep = patcher.start()
         self.addCleanup(patcher.stop)
+        # main() starts the desktop notice's thread unless told not to: a real one
+        # would open a tkinter window during the tests.
+        patcher = mock.patch("usb_dashboard.popup.CornerPopup")
+        self.popup_class = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def run_main(self, *arguments):
         """Run main() with the given command-line arguments."""
@@ -361,6 +410,29 @@ class MainTest(unittest.TestCase):
         self.assertEqual(run.call_count, 3)
         self.assertEqual(self.sleep.call_args_list, [mock.call(daemon.WAIT_SECONDS)] * 2)
 
+    def test_the_desktop_notice_is_started_and_given_to_the_supervisor(self):
+        """By default the notice window thread starts and supervise() gets an alert."""
+        self.start_listener()
+        with mock.patch.object(daemon, "supervise") as supervise:
+            self.run_main()
+        self.popup_class.return_value.start.assert_called_once()
+        alert = supervise.call_args[0][2]
+        self.assertIsInstance(alert, daemon.ConnectionAlert)
+        self.assertIs(alert.popup, self.popup_class.return_value)
+
+    def test_no_popup_turns_the_notice_off(self):
+        """--no-popup starts no window and passes no alert."""
+        self.start_listener()
+        with mock.patch.object(daemon, "supervise") as supervise:
+            self.run_main("--no-popup")
+        self.popup_class.assert_not_called()
+        self.assertIsNone(supervise.call_args[0][2])
+
+    def test_preview_does_not_start_the_notice(self):
+        """--preview only saves a picture: no window, no thread."""
+        self.run_main("--preview", str(self.directory / "p.png"))
+        self.popup_class.assert_not_called()
+
     def test_the_wait_option_is_still_accepted(self):
         """--wait is kept for the start-up task installed by older versions."""
         self.start_listener()
@@ -393,6 +465,48 @@ class SuperviseTest(unittest.TestCase):
             with self.assertRaises(KeyboardInterrupt):
                 daemon.supervise(self.dashboard, self.args)
         return run
+
+    def supervise_with(self, alert, *outcomes):
+        """Like supervise(), with an alert; run() gives these outcomes then Ctrl+C."""
+        with mock.patch.object(daemon, "run", side_effect=[*outcomes, KeyboardInterrupt]):
+            with self.assertRaises(KeyboardInterrupt):
+                daemon.supervise(self.dashboard, self.args, alert)
+
+    def test_the_alert_is_raised_at_every_failed_attempt(self):
+        """Even a repeated failure reaches the alert (it ignores repeats itself)."""
+        alert = mock.MagicMock()
+        self.supervise_with(alert, *[daemon.ScreenError("busy")] * 3)
+        # Called with no argument: the error's message goes to the log, not to the notice.
+        self.assertEqual(alert.lost.call_args_list, [mock.call()] * 3)
+        self.assertIn("busy", self.output.getvalue())
+
+    def test_the_alert_is_cleared_when_the_screen_connects(self):
+        """A working connection removes the notice."""
+        alert = mock.MagicMock()
+        calls = []
+
+        def fake(dashboard, args, on_connected=None):
+            """First attempt fails; the second connects, then fails; the third ends the run."""
+            calls.append(1)
+            if len(calls) == 1:
+                raise daemon.ScreenError("busy")
+            if len(calls) == 2:
+                on_connected()
+                raise daemon.SerialException("write failed")
+            raise KeyboardInterrupt
+
+        with mock.patch.object(daemon, "run", side_effect=fake):
+            with self.assertRaises(KeyboardInterrupt):
+                daemon.supervise(self.dashboard, self.args, alert)
+        # Order matters: lost, then restored, then lost again after the new failure.
+        self.assertEqual([call[0] for call in alert.method_calls],
+                         ["lost", "restored", "lost"])
+
+    def test_a_bug_does_not_raise_the_alert(self):
+        """Only the screen being unreachable is announced, not an unrelated error."""
+        alert = mock.MagicMock()
+        self.supervise_with(alert, ValueError("bug"))
+        alert.lost.assert_not_called()
 
     def test_the_same_failure_is_logged_once(self):
         """A screen that stays unplugged for an hour must not fill the log."""
