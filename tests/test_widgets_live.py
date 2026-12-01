@@ -338,6 +338,12 @@ class TimerTest(unittest.TestCase):
         patcher = mock.patch.object(timer, "winsound")
         self.winsound = patcher.start()
         self.addCleanup(patcher.stop)
+        # The ring runs in a thread and sleeps between beeps: in the tests the thread
+        # runs its function at once, and nobody waits.
+        for patcher in (mock.patch.object(timer, "run_in_thread", lambda function: function()),
+                        mock.patch.object(timer.time, "sleep")):
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def make(self, **changes):
         """A 2-minute countdown (or what the changes say)."""
@@ -385,11 +391,32 @@ class TimerTest(unittest.TestCase):
         widget.toggle()
         self.clock.now += 121
         widget.update()
-        widget.update()  # a second refresh must not beep again
-        self.winsound.Beep.assert_called_once()
+        widget.update()  # a second refresh must not ring again
+        # The default ring: 3 beeps of 2 seconds (2000 ms).
+        self.assertEqual(self.winsound.Beep.call_args_list, [mock.call(880, 2000)] * 3)
         self.assertEqual((widget.status()[0], widget.display_time()), ("DONE", "00:00"))
         self.assertFalse(widget.watch.running)
         self.assertIsNone(widget.refresh_seconds())
+
+    def test_the_number_and_length_of_the_beeps_are_set_by_options(self):
+        """beep_count beeps of beep_seconds each, with a silence between them."""
+        widget = self.make(beep_count="2", beep_seconds="5")
+        widget.toggle()
+        self.clock.now += 130
+        widget.update()
+        self.assertEqual(self.winsound.Beep.call_args_list, [mock.call(880, 5000)] * 2)
+        # One gap, between the two beeps: none after the last.
+        timer.time.sleep.assert_called_once_with(timer.BEEP_GAP)
+
+    def test_resetting_silences_a_ring_in_progress(self):
+        """Reset stops the remaining beeps."""
+        widget = self.make()
+        widget.toggle()
+        self.clock.now += 130
+        # Reset as soon as the first beep has played.
+        self.winsound.Beep.side_effect = lambda *_: widget.reset()
+        widget.update()
+        self.assertEqual(self.winsound.Beep.call_count, 1)
 
     def test_no_beep_when_turned_off(self):
         """The beep option can be disabled."""
@@ -533,13 +560,13 @@ class TimerTest(unittest.TestCase):
         widget.resume()
         self.clock.now += 121
         widget.update()
-        self.winsound.Beep.assert_called_once()
+        self.assertEqual(self.winsound.Beep.call_count, 3)  # one ring
         widget.adjust_minutes(1)
         self.assertEqual(widget.status()[0], "PAUSED")  # 1 minute left, not running
         widget.resume()
         self.clock.now += 61
         widget.update()
-        self.assertEqual(self.winsound.Beep.call_count, 2)
+        self.assertEqual(self.winsound.Beep.call_count, 6)  # two rings
 
     def test_the_new_shortcuts_reach_every_timer(self):
         """pause_all, resume_all, more_minutes_all and fewer_minutes_all act on all timers."""

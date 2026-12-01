@@ -16,6 +16,8 @@ each a full screen of widgets) and names it. The window has four tabs:
   to jump straight to each page) and the timer (start/pause, pause, resume, reset,
   more and fewer minutes).
 
+"Open..." (bottom row) switches to another configuration file without restarting, and a
+file that breaks the rules still opens (it just cannot be saved until it is valid).
 The editor never writes anything until "Save" is pressed, and the whole
 configuration is validated (config.Config.check) before it is written, so the
 file on disk is always one that the daemon accepts.
@@ -27,7 +29,7 @@ import argparse
 import tkinter as tk
 from dataclasses import dataclass, field
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 from zoneinfo import available_timezones
 
 from PIL import ImageColor
@@ -155,12 +157,16 @@ class Editor(ttk.Frame):
         # The bottom row: the file being edited on the left, the actions on the right.
         buttons = ttk.Frame(self)
         buttons.pack(fill="x", pady=(10, 0))
-        ttk.Label(buttons, text=str(path)).pack(side="left")
+        # Kept in an attribute: "Open..." changes the file, so the label must follow.
+        self.path_label = ttk.Label(buttons, text=str(path))
+        self.path_label.pack(side="left")
         # Packed from the right, so the first one created ends up rightmost.
         ttk.Button(buttons, text="Close", command=root.destroy).pack(side="right")
+        ttk.Button(buttons, text="Open...", command=self.open_file).pack(side="right",
+                                                                         padx=(0, 6))
         ttk.Button(buttons, text="Save", command=self.save).pack(side="right", padx=6)
         ttk.Button(buttons, text="Defaults",
-                   command=lambda: self.show(Config())).pack(side="right")
+                   command=self.use_defaults).pack(side="right")
         ttk.Button(buttons, text="Reload",
                    command=self.reload).pack(side="right", padx=6)
 
@@ -550,15 +556,55 @@ class Editor(ttk.Frame):
     def reload(self) -> None:
         """Read the file again, discarding the changes made in the form."""
         settings = Config()  # a new file starts from the defaults
+        # Set when the file could not be read at all: saving the defaults shown instead
+        # would silently destroy it, so save() refuses until the user decides otherwise.
+        self.unreadable = False
         if self.path.exists():
             try:
-                settings = config.load(self.path)
+                # Not validated: a file that only breaks the rules (widgets overlapping,
+                # a shortcut used twice) must still open, or it could not be fixed here.
+                settings = config.load(self.path, validate=False)
             except config.ConfigError as error:
-                # Show the defaults rather than a half-filled form; nothing is
-                # overwritten until the user saves.
-                messagebox.showerror("Invalid configuration",
-                                     f"{error}\n\nThe defaults are shown.")
+                self.unreadable = True
+                messagebox.showerror("Unreadable configuration",
+                                     f"{error}\n\nThe defaults are shown. Saving is "
+                                     "disabled until you press Defaults or open "
+                                     "another file.")
+            else:
+                try:
+                    settings.check()
+                except ValueError as error:
+                    # The form is filled; collect() repeats this check, so the file
+                    # cannot be saved before the problem is fixed.
+                    messagebox.showwarning("Invalid configuration",
+                                           f"{error}\n\nYou can edit the file, but it "
+                                           "cannot be saved until this is fixed.")
         self.show(settings)
+
+    def use_defaults(self) -> None:
+        """Replace the form with the defaults; the user chose them, so saving is allowed."""
+        self.unreadable = False
+        self.show(Config())
+
+    def open_file(self) -> None:
+        """Let the user pick another configuration file and edit it instead."""
+        # Opening replaces the whole form, so unsaved changes would be lost: ask first,
+        # as the user cannot get them back.
+        if not messagebox.askokcancel("Open a file",
+                                      "Unsaved changes will be discarded. Continue?"):
+            return
+        # Start in the current file's folder: configuration files usually sit together.
+        chosen = filedialog.askopenfilename(
+            title="Open a configuration file",
+            initialdir=str(self.path.resolve().parent),
+            filetypes=[("XML files", "*.xml"), ("All files", "*.*")])
+        # An empty result means the dialog was cancelled.
+        if not chosen:
+            return
+        self.path = Path(chosen)
+        self.path_label.configure(text=str(self.path))
+        # Fill the form from the new file (an invalid one is reported by reload).
+        self.reload()
 
     def collect(self) -> Config:
         """Build a Config from the form; raises ValueError with a message."""
@@ -592,6 +638,10 @@ class Editor(ttk.Frame):
         titles, because the user must act differently: fix a value, or fix the
         file's location or permissions.
         """
+        if self.unreadable:
+            messagebox.showerror("Cannot save", "The file could not be read, so the form "
+                                 "shows the defaults. Saving would destroy the file.")
+            return
         try:
             settings = self.collect()
             config.save(settings, self.path)

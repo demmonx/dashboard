@@ -10,9 +10,9 @@
 
     Run it from anywhere:
 
-        .\tools\daemon.ps1 status
-        .\tools\daemon.ps1 restart
-        .\tools\daemon.ps1 logs -Follow
+        .\tools\usb_dashboard.ps1 status
+        .\tools\usb_dashboard.ps1 restart
+        .\tools\usb_dashboard.ps1 logs -Follow
 
 .PARAMETER Action
     status     State of the task, the process, the screen and the last log lines (default).
@@ -23,6 +23,9 @@
     install    Register the scheduled task (it then starts at each logon). Extra
                arguments for the daemon can follow, for example: install --brightness 80
     uninstall  Remove the scheduled task. A running daemon is not stopped.
+    editor     Open the graphical editor (it runs on its own; the daemon is not touched).
+               -Config picks the configuration file to edit, for example:
+               editor -Config config.local.xml
     help       Show this text.
 
 .PARAMETER Lines
@@ -31,13 +34,16 @@
 .PARAMETER Follow
     With "logs": keep printing new lines as they are written (Ctrl+C to stop).
 
+.PARAMETER Config
+    With "editor": the configuration file to open (default: the editor's own default).
+
 .PARAMETER Python
     The Python interpreter used by install and uninstall (default: python).
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('status', 'start', 'stop', 'restart', 'logs', 'install', 'uninstall', 'help')]
+    [ValidateSet('status', 'start', 'stop', 'restart', 'logs', 'install', 'uninstall', 'editor', 'help')]
     [string]$Action = 'status',
 
     [int]$Lines = 20,
@@ -45,6 +51,8 @@ param(
     [switch]$Follow,
 
     [string]$Python = 'python',
+
+    [string]$Config = '',
 
     # Whatever follows the action is passed on to the daemon by "install".
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -108,7 +116,7 @@ function Stop-Daemon {
 
 function Start-Daemon {
     if (-not (Get-DaemonTask)) {
-        throw "The task '$TaskName' is not registered. Run: .\tools\daemon.ps1 install"
+        throw "The task '$TaskName' is not registered. Run: .\tools\usb_dashboard.ps1 install"
     }
     if (Get-DaemonProcess) {
         Write-Output 'Already running.'
@@ -116,7 +124,7 @@ function Start-Daemon {
     }
     Start-ScheduledTask -TaskName $TaskName
     if (-not (Wait-Until { [bool](Get-DaemonProcess) })) {
-        throw "The daemon did not start. See the log: .\tools\daemon.ps1 logs"
+        throw "The daemon did not start. See the log: .\tools\usb_dashboard.ps1 logs"
     }
     Write-Output 'Started.'
 }
@@ -127,7 +135,7 @@ function Show-Status {
         $info = Get-ScheduledTaskInfo -TaskName $TaskName
         Write-Output ("Task:     {0} ({1}), last run {2}" -f $TaskName, $task.State, $info.LastRunTime)
     } else {
-        Write-Output "Task:     not registered (run: .\tools\daemon.ps1 install)"
+        Write-Output "Task:     not registered (run: .\tools\usb_dashboard.ps1 install)"
     }
 
     $processes = @(Get-DaemonProcess)
@@ -188,6 +196,30 @@ function Invoke-Autostart {
     }
 }
 
+function Open-Editor {
+    # The editor is a window of its own, so it is started detached and this script
+    # returns at once. pythonw is preferred (no console window stays open behind the
+    # editor); plain python is the fallback when it is not next to the interpreter.
+    $interpreter = Get-Command $Python -ErrorAction Stop
+    $windowed = Join-Path (Split-Path -Parent $interpreter.Source) 'pythonw.exe'
+    if (-not (Test-Path $windowed)) { $windowed = $interpreter.Source }
+    # Run from the project folder, where the package and config.xml are found.
+    $editorArguments = @('-m', 'usb_dashboard.editor')
+    if ($Config) {
+        # The editor runs from the project folder, so a relative path is resolved here,
+        # against where the user is, before the folder changes. The path is quoted
+        # because Start-Process joins the arguments without quoting them.
+        $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Config)
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "The configuration file does not exist: $path"
+        }
+        $editorArguments += @('--config', "`"$path`"")
+    }
+    Start-Process -FilePath $windowed -ArgumentList $editorArguments `
+        -WorkingDirectory $ProjectRoot
+    Write-Output 'Editor opened.'
+}
+
 try {
     switch ($Action) {
         'status'    { Show-Status }
@@ -197,6 +229,7 @@ try {
         'logs'      { Show-Log }
         'install'   { Invoke-Autostart 'install' $DaemonArguments }
         'uninstall' { Invoke-Autostart 'uninstall' }
+        'editor'    { Open-Editor }
         'help'      { Get-Help $PSCommandPath -Detailed }
     }
 } catch {

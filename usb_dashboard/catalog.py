@@ -120,6 +120,9 @@ TYPES: dict[str, WidgetType] = {t.name: t for t in (
         Option("mode", "Mode", "choice", "countdown", choices=("countdown", "stopwatch")),
         Option("minutes", "Countdown minutes", "int", "25", minimum=1, maximum=600),
         Option("beep", "Beep when done", "bool", True),
+        # How the end sounds: this many beeps, each lasting this many seconds.
+        Option("beep_count", "Number of beeps", "int", "3", minimum=1, maximum=10),
+        Option("beep_seconds", "Seconds per beep", "int", "2", minimum=1, maximum=10),
     )),
     # Full width: a forecast is a row of columns, and six of them need the room.
     WidgetType("forecast", "Forecast", (471, 68), (
