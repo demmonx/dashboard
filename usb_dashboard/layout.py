@@ -121,24 +121,6 @@ def free_spot(boxes: Mapping[str, Box], width: int, height: int) -> tuple[int, i
     return None
 
 
-def bands(boxes: Mapping[str, Box]) -> list[tuple[int, int]]:
-    """Full-width horizontal bands (top, bottom) covering the widgets.
-
-    Widgets that share some lines end up in the same band. The screen is
-    updated band by band, since it only handles full-width updates reliably.
-    """
-    # Each band is a [top, bottom] pair, kept as a list so that it can be extended
-    # in place while sweeping.
-    merged: list[list[int]] = []
-    # Sweep the vertical extents from top to bottom, merging those that overlap.
-    for top, bottom in sorted((box.y, box.bottom) for box in boxes.values()):
-        if merged and top < merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], bottom)
-        else:
-            merged.append([top, bottom])
-    return [(top, bottom) for top, bottom in merged]
-
-
 # The news feed: the first baseline, the room kept under the last one, and the
 # limits of the text. The font only grows by a couple of points over the original
 # 14, because that size was already almost right.

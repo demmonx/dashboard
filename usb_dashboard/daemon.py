@@ -33,6 +33,7 @@ import argparse
 import sys
 import time
 import traceback
+import weakref
 from datetime import datetime
 from pathlib import Path
 from collections.abc import Callable
@@ -44,7 +45,6 @@ from PIL import Image, ImageDraw
 from usb_dashboard import config
 from usb_dashboard import history
 from usb_dashboard.connection_alert import ConnectionAlert
-from usb_dashboard import layout
 from usb_dashboard.pages import PageSwitcher
 from usb_dashboard.usb_screen import (
     HEIGHT,
@@ -61,14 +61,20 @@ from usb_dashboard.usb_screen import (
 if TYPE_CHECKING:
     from usb_dashboard.widgets import Widget
 
-# Five seconds is a compromise: often enough that a usage figure feels live, and
-# rare enough that the serial link (the bottleneck) is mostly idle.
-REFRESH_SECONDS = 5.0
+# The wait between the start of two refreshes, in seconds. Sending a changed area
+# takes a good part of it (the serial link needs about 2.5 s for a whole screen), so a
+# much shorter period would not be kept while figures change. How often the sensors are
+# read is separate: see Widget.update_seconds.
+REFRESH_SECONDS = 3.0
 WAIT_SECONDS = 5  # between two attempts to open the screen again
 # A full picture takes about 2.5 s to send and a widget is drawn in milliseconds, so
 # anything slower than this is a stall (a serial link or a driver not answering). It is
 # logged with its duration, so that a stall can be matched with Windows events later.
 SLOW_SECONDS = 4.0
+
+# When each widget last read its data (monotonic seconds). Weak keys, so that the widgets
+# of a configuration that is no longer used do not stay alive here.
+_last_update: "weakref.WeakKeyDictionary[Widget, float]" = weakref.WeakKeyDictionary()
 
 # Widgets whose failure has already been reported, so that a widget that fails at every
 # refresh (every 5 seconds, for days) fills the log with one line, not thousands.
@@ -89,20 +95,34 @@ class Dashboard:
     """What the daemon shows: the pages, how to update them, and which is current."""
 
     pages: list[list[Widget]]  # the widgets of each page
-    bands: list[list[tuple[int, int]]]  # per page: the strips compared between refreshes
     switcher: PageSwitcher  # the current page, changed by the keyboard shortcuts
     background: str  # the screen's background colour
 
 
+def update_due(widget: Widget) -> bool:
+    """Whether the widget must read its data now, and note the time if so."""
+    # No clock to read for a widget that updates at every refresh: it is the common
+    # case for the cheap ones, and it keeps their refresh free of any bookkeeping.
+    if widget.update_seconds <= 0:
+        return True
+    now = time.monotonic()
+    last = _last_update.get(widget)
+    if last is not None and now - last < widget.update_seconds:
+        return False  # read recently enough: draw with the figures it already has
+    _last_update[widget] = now
+    return True
+
+
 def render(widgets: list[Widget], background: str) -> Image.Image:
-    """Read fresh data, draw each widget in its own image and place it on the screen."""
+    """Read fresh data (when due), draw each widget in its own image and place it on the screen."""
     image = Image.new("RGB", (WIDTH, HEIGHT), background)
     for widget in widgets:
         # One broken widget (a sensor that raises, a library that misbehaves) must
         # not take the whole dashboard down: its area stays empty and the others
         # keep working. The error is reported once, so that it can be fixed.
         try:
-            widget.update()
+            if update_due(widget):
+                widget.update()
             # Each widget draws with (0, 0) at its own corner and cannot paint
             # outside its rectangle, which is what lets the user move widgets
             # around freely.
@@ -184,13 +204,14 @@ def start_history(settings: config.Config) -> history.Sampler | None:
     return sampler
 
 
-def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: int,
+def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image,
             full: bool = False) -> tuple[Image.Image, int]:
     """Draw the current page and send what changed; return the image and the page shown.
 
-    `previous` is the picture the screen shows and `shown` the page it came from.
-    After a page change anything can differ, so the whole height is compared then;
-    otherwise only the page's own bands are. `full` sends everything regardless.
+    `previous` is the picture the screen shows. It is compared with the new one over
+    the whole height, which is cheap (a few milliseconds) and needs no knowledge of
+    the layout: after a page change, or a widget moved, whatever differs is found
+    wherever it is. `full` sends everything regardless.
     """
     # Read the page once: a shortcut may change it while we draw, and the picture
     # and the comparison below must agree on which page this refresh is about.
@@ -203,10 +224,7 @@ def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: 
     if full:
         boxes = [(0, 0, WIDTH, HEIGHT)]
     else:
-        # A different page may have changed anywhere, in areas that the new page's
-        # bands do not cover (where a widget of the old page was, for instance).
-        bands = [(0, HEIGHT)] if index != shown else dashboard.bands[index]
-        boxes = changed_boxes(previous, image, bands)
+        boxes = changed_boxes(previous, image)
     for box in boxes:
         started = time.monotonic()
         try:
@@ -250,7 +268,7 @@ def run(dashboard: Dashboard, args, on_connected: Callable[[], None] | None = No
             started = time.monotonic()
             # --full: always send everything, as a workaround if partial updates
             # ever misbehave on a given screen.
-            previous, shown = refresh(screen, dashboard, previous, shown, args.full)
+            previous, shown = refresh(screen, dashboard, previous, args.full)
             # Sleep for what is left of the interval, so that the period stays
             # constant whether sending took 50 ms or 2 s. The sleep ends early if
             # a shortcut changes the page, so the key press is answered at once.
@@ -331,7 +349,7 @@ def main() -> None:
     parser.add_argument("--port", help="serial port (detected if omitted), e.g. COM3")
     parser.add_argument("--brightness", type=int, default=60, help="0 to 100")
     parser.add_argument("--interval", type=float, default=REFRESH_SECONDS,
-                        help="seconds between two updates (default 5)")
+                        help="seconds between two refreshes (default 3)")
     parser.add_argument("--full", action="store_true",
                         help="send the whole screen every time (slower)")
     parser.add_argument("--wait", action="store_true",
@@ -371,8 +389,6 @@ def main() -> None:
         raise SystemExit(f"--page must be between 1 and {len(settings.pages)}")
     dashboard = Dashboard(
         pages=[[widgets.create(widget) for widget in page.widgets] for page in settings.pages],
-        # The bands depend only on the layout, so they are worked out once per page.
-        bands=[layout.bands(page.boxes()) for page in settings.pages],
         switcher=PageSwitcher(len(settings.pages), args.page - 1),
         background=BG,
     )

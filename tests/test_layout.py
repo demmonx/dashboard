@@ -1,4 +1,4 @@
-"""Tests of the geometry helpers: overlaps, pushing, free room, bands."""
+"""Tests of the geometry helpers: overlaps, pushing, free room."""
 
 import unittest
 
@@ -99,18 +99,6 @@ class FreeSpotTest(unittest.TestCase):
         boxes = {"a": Box(0, 0, catalog.WIDTH, catalog.HEIGHT)}
         self.assertIsNone(layout.free_spot(boxes, 10, 10))
 
-
-class BandsTest(unittest.TestCase):
-    """The strips compared between refreshes."""
-
-    def test_widgets_sharing_lines_share_a_band(self):
-        """Widgets that share lines are in one band; a gap starts another."""
-        boxes = {"a": Box(0, 0, 10, 40), "b": Box(20, 30, 10, 40), "c": Box(0, 100, 10, 20)}
-        self.assertEqual(layout.bands(boxes), [(0, 70), (100, 120)])
-
-    def test_no_widgets_no_bands(self):
-        """An empty layout has no bands."""
-        self.assertEqual(layout.bands({}), [])
 
 
 if __name__ == "__main__":
