@@ -1,5 +1,6 @@
 """Tests for connection_alert: when the lost-screen notice is shown and hidden."""
 
+import inspect
 import unittest
 
 from usb_dashboard import connection_alert
@@ -10,7 +11,7 @@ from usb_dashboard.connection_alert import ConnectionAlert
 # for as long as the screen is gone), so most of what it must get right is what it
 # does NOT do: redraw the window for a repeat, or hide a window that is not there.
 # A fake popup that records its calls is enough to check all of that; the real
-# window (popup.py) needs a desktop and has its own tests with a fake tkinter.
+# window (popup.py) needs a desktop and has its own tests with a fake Windows API.
 
 
 class FakePopup:
@@ -40,65 +41,38 @@ class ConnectionAlertTest(unittest.TestCase):
         self.alert.restored()
         self.assertEqual(self.popup.events, [])
 
-    def test_the_first_failure_shows_the_notice(self):
-        """The text says the connection was lost and carries the reason."""
-        self.alert.lost("Write timeout")
-        self.assertEqual(len(self.popup.events), 1)
-        action, text = self.popup.events[0]
-        self.assertEqual(action, "show")
-        self.assertIn(connection_alert.LOST_TEXT, text)
-        self.assertIn("Write timeout", text)
-
-    def test_a_notice_without_a_reason_still_says_what_happened(self):
-        """An empty reason leaves no blank line in the middle of the text."""
+    def test_the_first_failure_shows_the_message(self):
+        """The notice says that the screen cannot be reached, and nothing else."""
         self.alert.lost()
-        self.assertEqual(self.popup.events[0][1],
-                         f"{connection_alert.LOST_TEXT}\n{connection_alert.RETRY_TEXT}")
+        self.assertEqual(self.popup.events, [("show", connection_alert.LOST_TEXT)])
+
+    def test_the_message_is_short_and_has_no_technical_detail(self):
+        """No exception text on the desktop: one line, in plain words."""
+        self.assertEqual(connection_alert.LOST_TEXT, "Cannot connect to the USB display")
+        self.assertNotIn("\n", connection_alert.LOST_TEXT)
+
+    def test_the_exception_cannot_reach_the_notice(self):
+        """lost() takes no error message, so that none can end up on the desktop."""
+        self.assertEqual(list(inspect.signature(self.alert.lost).parameters), [])
 
     def test_repeated_failures_do_not_redraw_the_notice(self):
         """The daemon fails every 5 seconds: the window must not flicker."""
         for _ in range(5):
-            self.alert.lost("busy")
+            self.alert.lost()
         self.assertEqual(len(self.popup.events), 1)
-
-    def test_a_new_reason_updates_the_notice(self):
-        """When the cause changes (busy, then not found) the text follows."""
-        self.alert.lost("busy")
-        self.alert.lost("not found")
-        self.assertEqual([action for action, _ in self.popup.events], ["show", "show"])
-        self.assertIn("not found", self.popup.events[1][1])
-
-    def test_a_long_reason_is_cut(self):
-        """Windows error messages are long; the notice must stay small."""
-        # 500 characters: far longer than any limit, so that the test does not depend
-        # on the exact value of MAX_REASON.
-        self.alert.lost("x" * 500)
-        text = self.popup.events[0][1]
-        self.assertLessEqual(max(len(line) for line in text.splitlines()),
-                             connection_alert.MAX_REASON)
-        self.assertIn("...", text)
-
-    def test_a_typical_windows_error_is_shown_in_full(self):
-        """The message seen in practice (about 170 characters) must be readable to the end."""
-        message = ("Cannot open COM3: Cannot configure port, something went wrong. Original "
-                   "message: PermissionError(13, 'A device attached to the system is not "
-                   "functioning.', None, 31)")
-        self.assertGreater(len(message), 150)
-        self.alert.lost(message)
-        self.assertIn(message, self.popup.events[0][1])
 
     def test_the_notice_is_hidden_once_the_screen_is_back(self):
         """restored() removes the notice, and only once."""
-        self.alert.lost("busy")
+        self.alert.lost()
         self.alert.restored()
         self.alert.restored()
         self.assertEqual([action for action, _ in self.popup.events], ["show", "hide"])
 
     def test_a_second_loss_shows_the_notice_again(self):
         """After a recovery, the next failure is news again."""
-        self.alert.lost("busy")
+        self.alert.lost()
         self.alert.restored()
-        self.alert.lost("busy")
+        self.alert.lost()
         self.assertEqual([action for action, _ in self.popup.events], ["show", "hide", "show"])
 
 

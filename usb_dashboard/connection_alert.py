@@ -5,6 +5,11 @@ answering is otherwise visible only as a frozen picture and a line in a log file
 This module decides *when* to warn: the notice appears at the first failure to
 reach the screen and stays until the connection works again.
 
+The notice only says that the screen cannot be reached. The technical detail of
+the failure (the exception's message) is for the log file, where it is kept for
+whoever investigates: on the desktop it would be long, in a language and a jargon
+that the person looking at the screen does not need.
+
 How the notice is drawn is not decided here: it is given a `popup` object with
 `show(text)` and `hide()` (see popup.py for the real one, a small window in the
 top-right corner). Keeping the two apart lets this logic be tested without a
@@ -15,13 +20,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
-# What the notice says. Kept as constants so that the wording is in one place.
-LOST_TEXT = "Connection lost with the USB display"
-RETRY_TEXT = "Trying to reconnect..."
-# Characters of the error shown under the headline. The notice wraps long text on
-# its own, so this is only a safety cap against absurdly long messages: Windows
-# errors (about 170 characters with their French text) must be readable in full.
-MAX_REASON = 240
+# What the notice says. Kept as a constant so that the wording is in one place.
+LOST_TEXT = "Cannot connect to the USB display"
 
 
 class Popup(Protocol):
@@ -48,17 +48,11 @@ class ConnectionAlert:
         # what makes a failed attempt every 5 seconds not redraw the window.
         self.text: str | None = None
 
-    def lost(self, reason: str = "") -> None:
-        """The screen could not be reached: show the notice, or update its reason."""
-        # The reason (e.g. "Write timeout") helps tell a cable problem from a
-        # busy port, so it goes under the headline when there is one. Only an
-        # absurdly long message is cut, so that the notice stays a notice.
-        if len(reason) > MAX_REASON:
-            reason = reason[:MAX_REASON - 3] + "..."
-        text = f"{LOST_TEXT}\n{reason}\n{RETRY_TEXT}" if reason else f"{LOST_TEXT}\n{RETRY_TEXT}"
-        if text != self.text:
-            self.text = text
-            self.popup.show(text)
+    def lost(self) -> None:
+        """The screen could not be reached: show the notice (once, however often this is called)."""
+        if self.text is None:
+            self.text = LOST_TEXT
+            self.popup.show(LOST_TEXT)
 
     def restored(self) -> None:
         """The screen answers again: remove the notice if there is one."""

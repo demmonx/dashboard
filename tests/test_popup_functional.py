@@ -93,7 +93,7 @@ class RealPopupTest(unittest.TestCase):
         self.addCleanup(self.alert.restored)
 
         # Lost: the notice appears.
-        self.alert.lost("Write timeout")
+        self.alert.lost()
         self.assertTrue(wait_for(self.visible), "the notice did not appear")
 
         # Asked of Windows itself (GetWindowRect), not of our own code: a test that
@@ -123,8 +123,9 @@ class RealPopupTest(unittest.TestCase):
         self.assertTrue(flags.value & popup.LWA_ALPHA)
 
         # Over a second (several polls, a changed text included) it never becomes
-        # the active window: that is what would minimise a full-screen program.
-        self.alert.lost("Screen not found")
+        # the active window: that is what would minimise a full-screen program. The
+        # text is changed through the window itself, since the alert has one message.
+        self.window.show("Another text")
         end = time.monotonic() + 1.0
         while time.monotonic() < end:
             self.assertNotEqual(self.user32.GetForegroundWindow(), self.hwnd,
@@ -132,12 +133,13 @@ class RealPopupTest(unittest.TestCase):
             time.sleep(0.05)
         self.assertTrue(self.visible())  # still there while the screen is lost
 
-        # A long message (a typical Windows error) is wrapped, not cut or stretched
-        # across the screen: the window stays within the maximum width and grows taller.
+        # A long text is wrapped, not cut or stretched across the screen: the window
+        # stays within the maximum width and grows taller. The alert's own message is
+        # short, but the window must cope with any text it is given.
         short_height = self.rect().bottom - self.rect().top
-        self.alert.lost("Cannot open COM3: Cannot configure port, something went wrong. "
-                        "Original message: PermissionError(13, 'A device attached to the "
-                        "system is not functioning.', None, 31)")
+        self.window.show("Cannot open COM3: Cannot configure port, something went wrong. "
+                         "Original message: PermissionError(13, 'A device attached to the "
+                         "system is not functioning.', None, 31)")
         self.assertTrue(wait_for(lambda: self.rect().bottom - self.rect().top > short_height),
                         "the long message was not wrapped onto more lines")
         self.assertLessEqual(self.rect().right - self.rect().left, popup.MAX_WIDTH + TOLERANCE)

@@ -291,9 +291,10 @@ def supervise(dashboard: Dashboard, args, alert: ConnectionAlert | None = None) 
             message = (str(error).splitlines() or [type(error).__name__])[0]
             # Shown at every failed attempt, not only the first: the alert ignores
             # repeats, and a daemon started while the screen is already missing
-            # must warn too, not only one that lost a screen that had worked.
+            # must warn too, not only one that lost a screen that had worked. The
+            # notice does not carry the error's message: that goes to the log below.
             if alert:
-                alert.lost(message)
+                alert.lost()
             if message != state["last"]:
                 state["last"] = message
                 log(f"screen unavailable: {message} (retrying every {WAIT_SECONDS} s)")

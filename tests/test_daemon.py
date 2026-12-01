@@ -476,7 +476,9 @@ class SuperviseTest(unittest.TestCase):
         """Even a repeated failure reaches the alert (it ignores repeats itself)."""
         alert = mock.MagicMock()
         self.supervise_with(alert, *[daemon.ScreenError("busy")] * 3)
-        self.assertEqual(alert.lost.call_args_list, [mock.call("busy")] * 3)
+        # Called with no argument: the error's message goes to the log, not to the notice.
+        self.assertEqual(alert.lost.call_args_list, [mock.call()] * 3)
+        self.assertIn("busy", self.output.getvalue())
 
     def test_the_alert_is_cleared_when_the_screen_connects(self):
         """A working connection removes the notice."""
