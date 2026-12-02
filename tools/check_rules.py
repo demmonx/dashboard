@@ -33,7 +33,10 @@ MIN_COMMENT_RATIO = 0.30
 MIN_COVERAGE = 80
 
 # Not checked: generated files, tooling folders, the IDE's files.
-SKIPPED_DIRS = {".git", ".idea", "__pycache__", ".claude", "docs", ".venv", "venv"}
+# node_modules holds third-party packages (their licences and examples are not our text),
+# and web_ui is the interface's build output, generated from the sources in web/src.
+SKIPPED_DIRS = {".git", ".idea", "__pycache__", ".claude", "docs", ".venv", "venv",
+                "node_modules", "web_ui"}
 
 # Letters that French uses and English does not, as escapes so that this file does
 # not trigger its own check: the accented vowels, c cedilla, the oe ligature.
@@ -132,7 +135,8 @@ def check_comments(root: Path = ROOT) -> list[str]:
 def check_language(root: Path = ROOT) -> list[str]:
     """Errors for each line that contains French letters."""
     errors = []
-    for path in project_files((".py", ".md", ".xml", ".txt"), root):
+    # The interface's sources (JavaScript, JSX, CSS, HTML) are checked too.
+    for path in project_files((".py", ".md", ".xml", ".txt", ".js", ".jsx", ".css", ".html"), root):
         for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
             if FRENCH_LETTERS.search(line):
                 errors.append(f"{path.relative_to(root)}:{number}: not English: {line.strip()[:70]}")

@@ -1,5 +1,8 @@
 """Tests of the XML configuration: loading, saving, validation, legacy format."""
 
+import contextlib
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -46,18 +49,20 @@ class RoundTripTest(unittest.TestCase):
         original.pages[0].widgets.append(WidgetConfig("clock2", "clock", 0, 210,
                                              {"timezone": "Asia/Tokyo", "show_date": False}))
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "config.xml"
+            path = Path(directory) / "config.json"
             config.save(original, path)
             loaded = config.load(path)
         self.assertEqual(loaded, original)
 
     def test_missing_default_file_gives_defaults(self):
-        """Without a config.xml the defaults apply."""
+        """Without a configuration file the defaults apply."""
         with tempfile.TemporaryDirectory() as directory:
             # Both files are redirected: a real config.local.xml on the machine
             # running the tests must not leak into them.
-            with mock.patch.object(config, "DEFAULT_PATH", Path(directory) / "config.xml"), \
-                    mock.patch.object(config, "LOCAL_PATH", Path(directory) / "config.local.xml"):
+            with mock.patch.object(config, "DEFAULT_PATH", Path(directory) / "config.json"), \
+                    mock.patch.object(config, "LOCAL_PATH", Path(directory) / "config.local.json"), \
+                    mock.patch.object(config, "LEGACY_DEFAULT_PATH", Path(directory) / "config.xml"), \
+                    mock.patch.object(config, "LEGACY_LOCAL_PATH", Path(directory) / "config.local.xml"):
                 self.assertEqual(config.load(None), Config())
 
     def test_missing_explicit_file_is_an_error(self):
@@ -68,15 +73,19 @@ class RoundTripTest(unittest.TestCase):
 
 
 class LocalConfigTest(unittest.TestCase):
-    """config.local.xml: the owner's private configuration, which wins over config.xml."""
+    """config.local.json: the owner's private configuration, which wins over config.json."""
 
     def setUp(self):
         """A temporary folder standing in for the project root."""
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.shared = Path(directory.name) / "config.xml"
-        self.local = Path(directory.name) / "config.local.xml"
-        for name, path in (("DEFAULT_PATH", self.shared), ("LOCAL_PATH", self.local)):
+        self.shared = Path(directory.name) / "config.json"
+        self.local = Path(directory.name) / "config.local.json"
+        # The previous XML names are redirected too, so that a real XML file of the
+        # machine running the tests can never be read.
+        legacy = {"LEGACY_DEFAULT_PATH": Path(directory.name) / "config.xml",
+                  "LEGACY_LOCAL_PATH": Path(directory.name) / "config.local.xml"}
+        for name, path in (("DEFAULT_PATH", self.shared), ("LOCAL_PATH", self.local), *legacy.items()):
             patcher = mock.patch.object(config, name, path)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -92,7 +101,7 @@ class LocalConfigTest(unittest.TestCase):
 
     def test_the_local_file_wins_when_it_exists(self):
         """Private settings override the shared ones, whatever the shared file says."""
-        self.local.write_text("<dashboard/>", encoding="utf-8")
+        self.local.write_text("{}", encoding="utf-8")
         self.assertEqual(config.default_path(), self.local)
 
     def test_load_reads_the_local_file(self):
@@ -106,15 +115,15 @@ class LocalConfigTest(unittest.TestCase):
 
     def test_save_writes_the_local_file_when_there_is_one(self):
         """The editor saves into the file that is actually in use."""
-        self.local.write_text("<dashboard/>", encoding="utf-8")
+        self.local.write_text("{}", encoding="utf-8")
         config.save(Config())
-        self.assertIn("<pages>", self.local.read_text(encoding="utf-8"))
+        self.assertIn('"pages"', self.local.read_text(encoding="utf-8"))
         self.assertFalse(self.shared.exists())
 
     def test_an_explicit_path_always_wins(self):
         """--config names the file to use, local file or not."""
-        self.local.write_text("<dashboard/>", encoding="utf-8")
-        other = self.shared.with_name("other.xml")
+        self.local.write_text("{}", encoding="utf-8")
+        other = self.shared.with_name("other.json")
         config.save(Config(), other)
         self.assertEqual(config.load(other), Config())
 
@@ -270,7 +279,7 @@ class PagesTest(unittest.TestCase):
                                    "previous_page": "", "timer_toggle": "alt+t",
                                    "timer_more_minutes": "ctrl+alt+up"})
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "config.xml"
+            path = Path(directory) / "config.json"
             config.save(original, path)
             self.assertEqual(config.load(path), original)
 
@@ -320,7 +329,7 @@ class PagesTest(unittest.TestCase):
                                    "timer_resume": "alt+o", "timer_more_minutes": "alt+up",
                                    "timer_fewer_minutes": "alt+down"})
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "config.xml"
+            path = Path(directory) / "config.json"
             config.save(original, path)
             self.assertEqual(config.load(path).hotkeys, original.hotkeys)
 
@@ -466,7 +475,7 @@ class OptionKindsTest(unittest.TestCase):
         original = single([WidgetConfig("g", "graph", 0, 0, {"metric": "ram", "minutes": "30"}),
                            WidgetConfig("t", "timer", 233, 0, {"mode": "stopwatch", "beep": False})])
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "config.xml"
+            path = Path(directory) / "config.json"
             config.save(original, path)
             self.assertEqual(config.load(path), original)
 
@@ -475,6 +484,216 @@ class OptionKindsTest(unittest.TestCase):
         for kind in catalog.TYPES.values():
             width, height = kind.size
             self.assertTrue(0 < width <= catalog.WIDTH and 0 < height <= catalog.HEIGHT, kind.name)
+
+
+class JsonFormatTest(unittest.TestCase):
+    """The JSON file: what is written, what is read, and what is refused."""
+
+    def write(self, directory, document):
+        """A JSON file with the given content, returned as a path."""
+        path = Path(directory) / "config.json"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        return path
+
+    def test_saved_file_is_readable_json_with_every_option(self):
+        """The file is plain JSON, and documents every option of every widget."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            config.save(Config(), path)
+            document = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(document["version"], config.FORMAT_VERSION)
+        clock = document["pages"][0]["widgets"][0]
+        self.assertEqual(clock["type"], "clock")
+        self.assertEqual(clock["options"]["show_date"], True)  # a real JSON boolean
+
+    def test_a_partial_file_keeps_the_defaults(self):
+        """Whatever is missing keeps its default, as in the XML format."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, {"colors": {"accent": "#112233"}})
+            loaded = config.load(path)
+        self.assertEqual(loaded.colors["accent"], "#112233")
+        self.assertEqual(loaded.pages, Config().pages)
+
+    def test_an_unknown_format_version_is_refused(self):
+        """A file of another version is not misread."""
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ConfigError, "unknown format version"):
+                config.load(self.write(directory, {"version": 99}))
+
+    def test_invalid_json_is_an_error_naming_the_file(self):
+        """A broken file stops with a message that names it."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            path.write_text("{ not json", encoding="utf-8")
+            with self.assertRaisesRegex(ConfigError, "invalid JSON"):
+                config.load(path)
+
+    def test_the_document_must_be_an_object(self):
+        """A list at the top level is refused."""
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ConfigError, "JSON object"):
+                config.load(self.write(directory, [1, 2]))
+
+    def test_a_boolean_option_must_be_a_json_boolean(self):
+        """"true" as text is not a boolean in JSON."""
+        page = {"name": "Main", "widgets": [{"id": "clock", "type": "clock", "x": 0, "y": 0,
+                                             "options": {"show_date": "true"}}]}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ConfigError, "expected true or false"):
+                config.load(self.write(directory, {"pages": [page]}))
+
+    def test_coordinates_must_be_integers(self):
+        """A position given as text is refused."""
+        page = {"name": "Main", "widgets": [{"id": "ram", "type": "ram", "x": "5", "y": 0}]}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ConfigError, "integers"):
+                config.load(self.write(directory, {"pages": [page]}))
+
+    def test_unknown_widget_type_and_option_are_refused(self):
+        """Typos are reported, as in the XML format."""
+        with tempfile.TemporaryDirectory() as directory:
+            bad_type = {"pages": [{"name": "A", "widgets": [
+                {"id": "x", "type": "toaster", "x": 0, "y": 0}]}]}
+            with self.assertRaisesRegex(ConfigError, "unknown type"):
+                config.load(self.write(directory, bad_type))
+            bad_option = {"pages": [{"name": "A", "widgets": [
+                {"id": "x", "type": "ram", "x": 0, "y": 0, "options": {"colour": "red"}}]}]}
+            with self.assertRaisesRegex(ConfigError, "unknown option"):
+                config.load(self.write(directory, bad_option))
+
+    def test_unknown_colour_and_shortcut_action_are_refused(self):
+        """The colours and the shortcut actions are the known ones only."""
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ConfigError, "unknown colour"):
+                config.load(self.write(directory, {"colors": {"pink": "#ffffff"}}))
+            with self.assertRaisesRegex(ConfigError, "unknown shortcut action"):
+                config.load(self.write(directory, {"hotkeys": {"jump": "ctrl+j"}}))
+
+    def test_an_invalid_layout_is_refused_when_validating(self):
+        """The same checks as the XML: overlapping widgets are an error."""
+        page = {"name": "Main", "widgets": [
+            {"id": "a", "type": "ram", "x": 0, "y": 0},
+            {"id": "b", "type": "ram", "x": 10, "y": 10}]}
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(ConfigError, "overlap"):
+                config.load(self.write(directory, {"pages": [page]}))
+
+    def test_the_pages_and_shortcuts_round_trip(self):
+        """Pages, their shortcuts and the global ones are kept exactly."""
+        original = Config(pages=[Page("Main", config.default_widgets()[:2], "ctrl+alt+1"),
+                                 Page("Games", [], "")])
+        original.hotkeys["next_page"] = "ctrl+alt+n"
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "config.json"
+            config.save(original, path)
+            self.assertEqual(config.load(path), original)
+
+
+class SingleSourceTest(unittest.TestCase):
+    """At run time one file is read: the JSON one wins over the XML of the same level."""
+
+    def setUp(self):
+        """Redirect every configuration path into a temporary folder."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        self.paths = {"DEFAULT_PATH": root / "config.json", "LOCAL_PATH": root / "config.local.json",
+                      "LEGACY_DEFAULT_PATH": root / "config.xml",
+                      "LEGACY_LOCAL_PATH": root / "config.local.xml"}
+        for name, path in self.paths.items():
+            patcher = mock.patch.object(config, name, path)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_the_xml_is_used_while_there_is_no_json(self):
+        """Before the migration, the previous file is still the one read."""
+        self.paths["LEGACY_DEFAULT_PATH"].write_text(
+            "<dashboard><colors><color name=\"accent\">#112233</color></colors></dashboard>",
+            encoding="utf-8")
+        self.assertEqual(config.load(None).colors["accent"], "#112233")
+
+    def test_a_json_file_beside_the_xml_takes_over(self):
+        """Once the JSON exists, the XML is ignored, even if it differs."""
+        self.paths["LEGACY_DEFAULT_PATH"].write_text("<dashboard/>", encoding="utf-8")
+        self.paths["DEFAULT_PATH"].write_text('{"colors": {"accent": "#445566"}}', encoding="utf-8")
+        self.assertEqual(config.default_path(), self.paths["DEFAULT_PATH"])
+        self.assertEqual(config.load(None).colors["accent"], "#445566")
+
+    def test_the_owners_file_comes_before_the_shared_one(self):
+        """The local XML still beats the shared JSON, as the local file always did."""
+        self.paths["LEGACY_LOCAL_PATH"].write_text("<dashboard/>", encoding="utf-8")
+        self.paths["DEFAULT_PATH"].write_text("{}", encoding="utf-8")
+        self.assertEqual(config.default_path(), self.paths["LEGACY_LOCAL_PATH"])
+
+    def test_saving_over_an_xml_file_writes_json_beside_it(self):
+        """The XML is never written again: the single format on disk is JSON."""
+        xml = self.paths["LEGACY_DEFAULT_PATH"]
+        xml.write_text("<dashboard/>", encoding="utf-8")
+        config.save(Config(), xml)
+        self.assertEqual(xml.read_text(encoding="utf-8"), "<dashboard/>")
+        self.assertTrue(self.paths["DEFAULT_PATH"].exists())
+
+
+class MigrationTest(unittest.TestCase):
+    """migrate(): the one-time conversion of an XML file to JSON."""
+
+    XML = ("<dashboard><pages><page name=\"Main\"><widget id=\"ram\" type=\"ram\" x=\"5\" y=\"5\"/>"
+           "</page></pages><colors><color name=\"accent\">#112233</color></colors></dashboard>")
+
+    def setUp(self):
+        """A folder with an XML file in it."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.folder = Path(directory.name)
+        self.source = self.folder / "config.xml"
+        self.source.write_text(self.XML, encoding="utf-8")
+
+    def test_the_converted_file_holds_the_same_configuration(self):
+        """The JSON file loads to what the XML file said."""
+        target = config.migrate(self.source)
+        self.assertEqual(target, self.folder / "config.json")
+        self.assertEqual(config.load(target, validate=False), config.load(self.source, validate=False))
+
+    def test_the_xml_file_is_kept(self):
+        """Nothing is deleted: the XML stays as a backup until removed by hand."""
+        config.migrate(self.source)
+        self.assertEqual(self.source.read_text(encoding="utf-8"), self.XML)
+
+    def test_an_existing_json_file_is_never_overwritten(self):
+        """Converting again must not lose the changes made since."""
+        (self.folder / "config.json").write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ConfigError, "already exists"):
+            config.migrate(self.source)
+        self.assertEqual((self.folder / "config.json").read_text(encoding="utf-8"), "{}")
+
+    def test_an_invalid_xml_file_is_not_converted(self):
+        """A file that does not pass the checks is reported and nothing is written."""
+        self.source.write_text(self.XML.replace('x=\"5\" y=\"5\"', 'x=\"500\" y=\"5\"'),
+                               encoding="utf-8")
+        with self.assertRaises(ConfigError):
+            config.migrate(self.source)
+        self.assertFalse((self.folder / "config.json").exists())
+
+    def test_without_a_path_the_owners_file_is_converted_first(self):
+        """The local XML is the one migrated when no path is given."""
+        local = self.folder / "config.local.xml"
+        local.write_text(self.XML, encoding="utf-8")
+        with mock.patch.object(config, "LEGACY_LOCAL_PATH", local), \
+                mock.patch.object(config, "LEGACY_DEFAULT_PATH", self.source):
+            self.assertEqual(config.migrate(), self.folder / "config.local.json")
+
+    def test_without_any_xml_there_is_nothing_to_convert(self):
+        """No file, no conversion: a clear message."""
+        with mock.patch.object(config, "LEGACY_LOCAL_PATH", self.folder / "none.xml"), \
+                mock.patch.object(config, "LEGACY_DEFAULT_PATH", self.folder / "none2.xml"):
+            with self.assertRaisesRegex(ConfigError, "no previous XML"):
+                config.migrate()
+
+    def test_the_command_line_converts_and_reports_the_file(self):
+        """`migrate FILE` prints the file it wrote."""
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(config.main(["migrate", str(self.source)]), 0)
+        self.assertIn("config.json", printed.getvalue())
 
 
 if __name__ == "__main__":

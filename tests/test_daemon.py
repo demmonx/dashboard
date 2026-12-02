@@ -1,6 +1,7 @@
 ﻿"""Tests of the daemon's logic, with fake widgets and a fake screen."""
 
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest import mock
 from PIL import Image
 
 from usb_dashboard import config, daemon
+from usb_dashboard import reload as config_reload
 from usb_dashboard.config import Config, Page, WidgetConfig
 from usb_dashboard.pages import PageSwitcher
 from usb_dashboard.usb_screen import HEIGHT, WIDTH
@@ -290,6 +292,17 @@ class RunTest(unittest.TestCase):
         first = self.screen.show.call_args_list[0]
         self.assertEqual(first[0][0].size, (WIDTH, HEIGHT))
 
+    def test_a_failed_write_says_how_many_updates_went_through(self):
+        """The log tells how far the link got before the write failed."""
+        out = io.StringIO()
+        frames = [(Image.new("RGB", (WIDTH, HEIGHT)), 0), daemon.SerialException("gone")]
+        with mock.patch("sys.stdout", out), \
+                mock.patch.object(daemon, "refresh", side_effect=frames), \
+                mock.patch.object(self.dashboard.switcher, "wait"):
+            with self.assertRaises(daemon.SerialException):
+                daemon.run(self.dashboard, self.args)
+        self.assertIn("screen write failed after 1 updates", out.getvalue())
+
     def test_the_port_is_found_when_not_given(self):
         """Without --port the screen is looked for by its USB identifiers."""
         self.args.port = None
@@ -350,6 +363,12 @@ class MainTest(unittest.TestCase):
         # would open a tkinter window during the tests.
         patcher = mock.patch("usb_dashboard.popup.CornerPopup")
         self.popup_class = patcher.start()
+        self.addCleanup(patcher.stop)
+        # main() starts the metrics service in this process unless told otherwise: a
+        # real one would read the hardware and keep a thread running during the tests.
+        patcher = mock.patch.object(daemon, "start_metrics")
+        self.start_metrics = patcher.start()
+        self.start_metrics.return_value = None  # no embedded service, so no pairing watch
         self.addCleanup(patcher.stop)
 
     def run_main(self, *arguments):
@@ -455,11 +474,48 @@ class MainTest(unittest.TestCase):
         self.run_main("--preview", str(self.directory / "p.png"))
         self.popup_class.assert_not_called()
 
+    def test_the_configuration_file_is_watched_by_the_supervisor(self):
+        """Without --preview, supervise() receives a reloader for the --config file."""
+        self.start_listener()
+        with mock.patch.object(daemon, "supervise") as supervise:
+            self.run_main()
+        reloader = supervise.call_args[0][0].reloader
+        self.assertIsInstance(reloader, daemon.ConfigReloader)
+        self.assertEqual(reloader.watch.path, self.config)
+        self.assertEqual(reloader.watch.remembered, config_reload.checksum(self.config))
+
     def test_the_wait_option_is_still_accepted(self):
         """--wait is kept for the start-up task installed by older versions."""
         self.start_listener()
         with mock.patch.object(daemon, "run", side_effect=KeyboardInterrupt):
             self.run_main("--wait")
+
+
+class PairingShowTest(unittest.TestCase):
+    """The pairing codes: blue in the notice window, in the log without one."""
+
+    class FakePopup:
+        """Records what the notice window was asked to show."""
+
+        def __init__(self):
+            self.shown = []
+
+        def show(self, text, background=None):
+            """Keep the text and the colour asked for."""
+            self.shown.append((text, background))
+
+    def test_a_pairing_code_is_shown_in_the_blue_colour(self):
+        """The window gets the code and PAIRING_BACKGROUND, not the default red."""
+        from usb_dashboard.popup import PAIRING_BACKGROUND
+        popup = self.FakePopup()
+        daemon.pairing_show(popup)("Pairing code for a phone: 123 456")
+        self.assertEqual(popup.shown, [("Pairing code for a phone: 123 456", PAIRING_BACKGROUND)])
+
+    def test_without_a_window_the_code_goes_to_the_log(self):
+        """--no-popup: the code is logged, no window is involved."""
+        with mock.patch.object(daemon, "log") as log:
+            daemon.pairing_show(None)("Pairing code for a phone: 123 456")
+        log.assert_called_once_with("pairing: Pairing code for a phone: 123 456")
 
 
 # The supervisor's whole point is to survive failures, so each kind of failure gets
@@ -683,6 +739,7 @@ class LogOptionTest(unittest.TestCase):
             with mock.patch.object(sys, "stdout", sys.stdout), \
                     mock.patch.object(sys, "stderr", sys.stderr), \
                     mock.patch.object(daemon.time, "sleep"), \
+                    mock.patch.object(daemon, "start_metrics"), \
                     mock.patch.object(sys, "argv", ["daemon", "--config", str(config_file),
                                                     "--preview", str(Path(directory) / "p.png"),
                                                     "--log", str(log)]):
@@ -745,52 +802,29 @@ class PageIntervalTest(unittest.TestCase):
         self.assertLessEqual(wait.call_args[0][0], 1.0)
 
 
-# The sampler thread and the NVIDIA reader are both replaced: what is tested is the
-# decision (start a sampler only if a graph exists, add a GPU source only if a card
-# is there), not the threads or the driver.
+# The service is replaced too: what is tested is the decision (use the URL given, or
+# start one here), not the threads or the hardware behind it.
 
 
-class StartHistoryTest(unittest.TestCase):
-    """start_history(): record figures only when a graph needs them."""
+class StartMetricsTest(unittest.TestCase):
+    """start_metrics(): the widgets read a service named on the command line, or one started here."""
 
-    def settings(self, *kinds):
-        """A configuration with one widget of each given kind, on separate pages."""
-        return Config(pages=[Page(f"p{i}", [WidgetConfig("w", kind, 0, 0)])
-                             for i, kind in enumerate(kinds)])
+    def test_an_external_url_is_used_and_nothing_is_started(self):
+        """With --metrics-url, no service is started in this program."""
+        with mock.patch.object(daemon.metrics_api, "start_embedded") as start, \
+                mock.patch.object(daemon.metrics_client, "configure") as configure:
+            self.assertIsNone(daemon.start_metrics("http://10.0.0.5:9000"))
+        start.assert_not_called()
+        configure.assert_called_once_with("http://10.0.0.5:9000", report=daemon.log)
 
-    def test_no_graph_no_thread(self):
-        """Without a graph there is nothing to record."""
-        with mock.patch.object(daemon.history, "Sampler") as sampler:
-            self.assertIsNone(daemon.start_history(self.settings("clock", "ram")))
-        sampler.assert_not_called()
-
-    def test_a_graph_on_any_page_starts_the_sampler(self):
-        """A graph on the second page counts: it records while the first is shown."""
-        with mock.patch.object(daemon.history, "default_sources", return_value={"cpu": lambda: 1}), \
-                mock.patch.object(daemon.history, "Sampler") as sampler, \
-                mock.patch("usb_dashboard.sensors.NvidiaGpu", side_effect=OSError):
-            result = daemon.start_history(self.settings("clock", "graph"))
-        sampler.return_value.start.assert_called_once()
-        self.assertIs(result, sampler.return_value)
-
-    def test_the_gpu_source_is_added_with_an_nvidia_card(self):
-        """With a driver, a GPU source reads the card's usage."""
-        card = mock.Mock()
-        card.read.return_value = (37.0, 1500.0, 50.0)
-        with mock.patch.object(daemon.history, "default_sources", return_value={}), \
-                mock.patch.object(daemon.history, "Sampler") as sampler, \
-                mock.patch("usb_dashboard.sensors.NvidiaGpu", return_value=card):
-            daemon.start_history(self.settings("graph"))
-        sources = sampler.call_args[0][0]
-        self.assertEqual(sources["gpu"](), 37.0)
-
-    def test_without_an_nvidia_card_there_is_no_gpu_source(self):
-        """No driver: the GPU graph stays empty, the others work."""
-        with mock.patch.object(daemon.history, "default_sources", return_value={}), \
-                mock.patch.object(daemon.history, "Sampler") as sampler, \
-                mock.patch("usb_dashboard.sensors.NvidiaGpu", side_effect=OSError):
-            daemon.start_history(self.settings("graph"))
-        self.assertNotIn("gpu", sampler.call_args[0][0])
+    def test_without_a_url_the_service_runs_here(self):
+        """The default: the service starts in this process, and the widgets use its address."""
+        server = mock.Mock(url="http://127.0.0.1:50000")
+        with mock.patch.object(daemon.metrics_api, "start_embedded", return_value=server), \
+                mock.patch.object(daemon.metrics_client, "configure") as configure:
+            result = daemon.start_metrics(None)
+        self.assertIs(result, server)
+        configure.assert_called_once_with("http://127.0.0.1:50000", report=daemon.log)
 
 
 class TimerShortcutsTest(unittest.TestCase):
@@ -823,6 +857,282 @@ class TimerShortcutsTest(unittest.TestCase):
         """Not everybody has a timer, and a default combination could clash."""
         bindings = daemon.hotkey_bindings(Config(), PageSwitcher(1))
         self.assertEqual([text for text, _ in bindings], ["ctrl+alt+right", "ctrl+alt+left"])
+
+
+
+class FakeClock:
+    """A time source that only moves when the test says so."""
+
+    def __init__(self):
+        self.now = 100.0
+
+    def __call__(self):
+        return self.now
+
+
+class BuildDashboardTest(unittest.TestCase):
+    """build_dashboard(): one way to build the dashboard, at start-up and on each reload."""
+
+    def settings(self):
+        """A configuration of two pages with one clock each."""
+        return Config(pages=[Page("A", [WidgetConfig("c", "clock", 0, 0)]),
+                             Page("B", [WidgetConfig("d", "clock", 0, 0)])])
+
+    def test_each_page_gets_its_widgets_and_layout(self):
+        """The pages and the switcher all follow the configuration."""
+        dashboard = daemon.build_dashboard(self.settings(), 1)
+        self.assertEqual([[widget.id for widget in page] for page in dashboard.pages],
+                         [["c"], ["d"]])
+        self.assertEqual(dashboard.switcher.index, 1)
+        self.assertEqual(dashboard.switcher.count, 2)
+
+    def test_the_background_is_the_palette_background(self):
+        """The screen's background is the palette's BG, set up by then."""
+        from usb_dashboard import palette
+        self.assertEqual(daemon.build_dashboard(self.settings(), 0).background, palette.BG)
+
+
+class PerSystemSelectionTest(unittest.TestCase):
+    """The notice and the shortcuts come from the running system's module (registry)."""
+
+    def test_the_notice_is_the_one_of_the_registry(self):
+        """make_popup() creates and starts the registry's CornerPopup."""
+        with mock.patch.object(daemon.platform_support, "backend") as backend:
+            popup = daemon.make_popup(SimpleNamespace(no_popup=False))
+        backend.assert_called_with("popup")
+        self.assertIs(popup, backend.return_value.CornerPopup.return_value)
+        popup.start.assert_called_once()
+
+    def test_the_shortcuts_are_those_of_the_registry(self):
+        """start_hotkeys() starts the registry's HotkeyListener with the bindings."""
+        bindings = [("ctrl+alt+right", mock.Mock())]
+        with mock.patch.object(daemon.platform_support, "backend") as backend:
+            listener = daemon.start_hotkeys(bindings)
+        backend.assert_called_with("hotkeys")
+        backend.return_value.HotkeyListener.assert_called_once_with(bindings)
+        self.assertIs(listener, backend.return_value.HotkeyListener.return_value)
+
+    def test_on_linux_the_shortcut_thread_is_stopped_by_its_own_stop(self):
+        """No Win32 message on Linux: stop() is called, then the thread is joined."""
+        listener = mock.Mock()
+        listener.is_alive.return_value = True
+        with mock.patch.object(daemon.platform_support, "current_os",
+                               return_value=daemon.platform_support.LINUX),                 mock.patch.object(daemon.ctypes, "WinDLL", create=True) as windll:
+            daemon.stop_hotkeys(listener)
+        listener.stop.assert_called_once()
+        listener.join.assert_called_once()
+        windll.assert_not_called()
+
+
+class StopHotkeysTest(unittest.TestCase):
+    """stop_hotkeys(): WM_QUIT to the shortcut thread, then wait for it to end."""
+
+    def setUp(self):
+        """A fake Windows API, so that the test runs anywhere."""
+        self.user32 = mock.MagicMock()
+        patcher = mock.patch.object(daemon.ctypes, "WinDLL", return_value=self.user32,
+                                    create=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_running_listener_gets_wm_quit_then_is_joined(self):
+        """The thread's message loop ends, and the shortcuts are released before returning."""
+        listener = mock.Mock(native_id=4321)
+        listener.is_alive.return_value = True
+        daemon.stop_hotkeys(listener)
+        self.user32.PostThreadMessageW.assert_called_once_with(4321, daemon.WM_QUIT, 0, 0)
+        listener.join.assert_called_once()
+
+    def test_nothing_to_stop_when_there_is_no_listener(self):
+        """No shortcut thread (no shortcuts, or it already ended): nothing is sent."""
+        daemon.stop_hotkeys(None)
+        listener = mock.Mock()
+        listener.is_alive.return_value = False
+        daemon.stop_hotkeys(listener)
+        self.user32.PostThreadMessageW.assert_not_called()
+
+
+class PauseTest(unittest.TestCase):
+    """pause(): a plain wait, or a wait that a reload ends at once."""
+
+    def setUp(self):
+        """A dashboard with one fake page."""
+        self.dashboard = daemon.Dashboard([[FakeWidget()]], PageSwitcher(1), "black")
+
+    def test_without_a_reloader_it_is_the_plain_wait(self):
+        """One wait for the whole time, as before: no reload, nothing returned."""
+        with mock.patch.object(self.dashboard.switcher, "wait", return_value=False) as wait:
+            self.assertFalse(daemon.pause(self.dashboard, 3.0))
+        wait.assert_called_once_with(3.0)
+
+    def test_a_reload_ends_the_wait_at_once(self):
+        """When the reloader applied a change, pause returns True without sleeping."""
+        reloader = mock.Mock()
+        reloader.poll.return_value = True
+        with mock.patch.object(self.dashboard.switcher, "wait") as wait:
+            self.assertTrue(daemon.pause(self.dashboard, 3.0, reloader))
+        wait.assert_not_called()
+
+    def test_the_wait_is_cut_at_each_look_at_the_file(self):
+        """With a reloader, the sleep is split at the next check, so that the check is on time."""
+        reloader = mock.Mock()
+        reloader.poll.return_value = False
+        reloader.watch.seconds_until_due.return_value = 2.0
+        with mock.patch.object(self.dashboard.switcher, "wait", return_value=False) as wait:
+            with mock.patch.object(daemon.time, "monotonic", side_effect=[0.0, 0.0, 0.0, 9.0]):
+                self.assertFalse(daemon.pause(self.dashboard, 3.0, reloader))
+        self.assertEqual(wait.call_args_list[0], mock.call(2.0))
+
+    def test_a_page_change_ends_the_wait(self):
+        """A shortcut that changes the page ends the wait, as without a reloader."""
+        reloader = mock.Mock()
+        reloader.poll.return_value = False
+        reloader.watch.seconds_until_due.return_value = 2.0
+        with mock.patch.object(self.dashboard.switcher, "wait", return_value=True) as wait:
+            self.assertFalse(daemon.pause(self.dashboard, 3.0, reloader))
+        self.assertEqual(wait.call_count, 1)
+
+
+class RunReloadTest(unittest.TestCase):
+    """run(): a reloaded configuration redraws the whole picture, on the same screen."""
+
+    def setUp(self):
+        """The screen is faked; the refreshes are recorded through refresh()."""
+        self.screen = mock.MagicMock()
+        patcher = mock.patch.object(daemon, "Screen", return_value=self.screen)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        output = mock.patch("sys.stdout", io.StringIO())
+        output.start()
+        self.addCleanup(output.stop)
+        self.dashboard = daemon.Dashboard([[FakeWidget("red")]], PageSwitcher(1), "black")
+        self.args = SimpleNamespace(port="COM9", brightness=40, interval=5.0, full=False)
+
+class ConfigReloaderTest(unittest.TestCase):
+    """ConfigReloader: a changed file is applied to the running dashboard, and refused otherwise."""
+
+    ONE_PAGE = {"version": 1, "pages": [
+        {"name": "Main", "widgets": [{"id": "c", "type": "clock", "x": 0, "y": 0}]}]}
+    TWO_PAGES = {"version": 1, "pages": [
+        {"name": "Main", "widgets": [{"id": "c", "type": "clock", "x": 0, "y": 0}]},
+        {"name": "Other", "widgets": [{"id": "d", "type": "clock", "x": 0, "y": 0}]}]}
+
+    def setUp(self):
+        """A file with one page, a dashboard built from it, and fakes for the palette and shortcuts."""
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.file = Path(directory.name) / "config.json"
+        self.write(self.ONE_PAGE)
+        # config.load makes the file the current configuration: put the old one back after the test.
+        saved_current = config._current
+        self.addCleanup(setattr, config, "_current", saved_current)
+        self.settings = config.load(self.file)
+        self.dashboard = daemon.build_dashboard(self.settings, 0)
+        self.clock = FakeClock()
+        self.watch = config_reload.ConfigWatch(self.file, self.clock)
+        self.watch.remember(config_reload.checksum(self.file))
+        # The palette and the shortcut thread are replaced by fakes: the tests check that
+        # they are asked, not what they do (see test_palette and StopHotkeysTest).
+        for target in ("usb_dashboard.palette.apply", "usb_dashboard.daemon.restart_hotkeys"):
+            patcher = mock.patch(target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.output = io.StringIO()
+        patcher = mock.patch("sys.stdout", self.output)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.reloader = daemon.ConfigReloader(self.watch, self.dashboard, listener="old")
+
+    def write(self, document):
+        """Write a configuration file (JSON) with the given document."""
+        self.file.write_text(json.dumps(document), encoding="utf-8")
+
+    def check_now(self):
+        """Move the clock past the check interval, then poll the file."""
+        self.clock.now += config_reload.CHECK_SECONDS
+        return self.reloader.poll()
+
+    def test_nothing_is_done_when_the_file_is_unchanged(self):
+        """No edit: poll returns False, the pages stay and nothing is logged."""
+        pages = self.dashboard.pages
+        self.assertFalse(self.check_now())
+        self.assertIs(self.dashboard.pages, pages)
+        self.assertEqual(self.output.getvalue(), "")
+
+    def test_no_read_before_the_check_is_due(self):
+        """Within the interval, poll does nothing at all, even if the file changed."""
+        self.write(self.TWO_PAGES)
+        self.assertFalse(self.reloader.poll())
+        self.assertEqual(len(self.dashboard.pages), 1)
+
+    def test_a_valid_edit_replaces_the_pages_and_logs_it(self):
+        """A new page appears on the running dashboard, and the reload is logged."""
+        self.write(self.TWO_PAGES)
+        self.assertTrue(self.check_now())
+        self.assertEqual(len(self.dashboard.pages), 2)
+        self.assertEqual(self.dashboard.switcher.count, 2)
+        self.assertIn("configuration reloaded", self.output.getvalue())
+
+    def test_the_page_on_screen_is_kept_when_it_still_exists(self):
+        """A reload keeps the page the owner is looking at, if the new configuration has it."""
+        self.dashboard.switcher.go(0)
+        self.write(self.TWO_PAGES)
+        self.check_now()
+        self.assertEqual(self.dashboard.switcher.index, 0)
+
+    def test_the_page_is_clipped_when_the_new_configuration_has_fewer(self):
+        """A page that no longer exists falls back to the last one that does."""
+        self.write(self.TWO_PAGES)
+        self.check_now()
+        self.dashboard.switcher.go(1)
+        self.write(self.ONE_PAGE)
+        self.check_now()
+        self.assertEqual(self.dashboard.switcher.index, 0)
+
+    def test_the_shortcuts_are_replaced_with_the_new_bindings(self):
+        """The shortcut thread is restarted with the bindings of the new configuration."""
+        self.write(self.TWO_PAGES)
+        with mock.patch.object(daemon, "restart_hotkeys", return_value="new") as restart:
+            self.check_now()
+        old, bindings = restart.call_args[0]
+        self.assertEqual(old, "old")
+        self.assertEqual(self.reloader.listener, "new")
+        self.assertTrue(bindings)
+
+    def test_an_invalid_edit_keeps_the_previous_configuration(self):
+        """A broken file is refused: the pages stay, and the reason is logged in one line."""
+        pages = self.dashboard.pages
+        self.file.write_text("{not json", encoding="utf-8")
+        self.assertFalse(self.check_now())
+        self.assertIs(self.dashboard.pages, pages)
+        logged = self.output.getvalue()
+        self.assertIn("configuration not reloaded, keeping the previous one", logged)
+        self.assertEqual(logged.count("\n"), 1)
+
+    def test_the_same_broken_file_is_logged_once(self):
+        """Checked every two seconds, a broken file is reported when it is first seen only."""
+        self.file.write_text("{not json", encoding="utf-8")
+        self.check_now()
+        self.check_now()
+        self.assertEqual(self.output.getvalue().count("not reloaded"), 1)
+
+    def test_a_failure_while_building_the_pages_keeps_the_old_ones(self):
+        """If the new pages cannot be built, the dashboard keeps its pages and says why."""
+        self.write(self.TWO_PAGES)
+        pages = self.dashboard.pages
+        with mock.patch.object(daemon, "build_dashboard", side_effect=RuntimeError("no font")):
+            self.assertFalse(self.check_now())
+        self.assertIs(self.dashboard.pages, pages)
+        self.assertIn("configuration not applied, keeping the previous one: RuntimeError: no font",
+                      self.output.getvalue())
+
+    def test_a_fixed_file_is_applied_after_a_refusal(self):
+        """The owner fixes the file: the next check applies it."""
+        self.file.write_text("{not json", encoding="utf-8")
+        self.check_now()
+        self.write(self.TWO_PAGES)
+        self.assertTrue(self.check_now())
+        self.assertEqual(len(self.dashboard.pages), 2)
 
 
 if __name__ == "__main__":

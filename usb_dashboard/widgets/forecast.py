@@ -1,33 +1,20 @@
 """Weather forecast: the next hours, or the next days, of a city (Open-Meteo).
 
-Like the current weather widget, the data is fetched by a background thread and
-draw() shows the last answer, so a slow or missing network never holds up the
-screen. Each column shows a time (an hour or a day), the temperature and the
-chance of rain.
+The forecast comes from the API, which keeps the answer for ten minutes: update()
+is cheap, and draw() shows the last answer it got. Each column shows a time (an hour
+or a day), the temperature and the chance of rain.
 """
 
 from __future__ import annotations
 
-import threading
-import time
 from datetime import datetime, timedelta, timezone
 
+from usb_dashboard import metrics_client
 from usb_dashboard.drawing import fmt, get_font
 from usb_dashboard.palette import CYAN, LINE, MUTED, TEXT
-from usb_dashboard.web import get_json as _get_json
-from usb_dashboard.web import locate_city
 
 from .base import Widget
-from .weather import RETRY_SECONDS, WEATHER_SECONDS
 
-# "timezone=auto": the answer's times are local to the city, which is what the
-# columns must show. Two days of hours are enough for every column count, with a
-# three-hour step from the current hour.
-HOURLY_URL = ("https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}"
-              "&hourly=temperature_2m,precipitation_probability&forecast_days=2&timezone=auto")
-DAILY_URL = ("https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}"
-             "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
-             "&forecast_days=8&timezone=auto")
 # Why every third hour: six columns of consecutive hours would only show the next
 # six hours, and a forecast is most useful for "tonight" or "tomorrow morning".
 # Three hours apart, six columns reach eighteen hours ahead at the same width.
@@ -99,7 +86,6 @@ class Forecast(Widget):
         # The last answer of the service, kept as received: the columns are worked out
         # at draw time, because "the current hour" moves while the answer stays the same.
         self.answer: dict | None = None
-        threading.Thread(target=self._refresh_loop, daemon=True).start()
 
     @staticmethod
     def _number(text) -> float | None:
@@ -107,26 +93,16 @@ class Forecast(Widget):
         text = str(text).strip().replace(",", ".")
         return float(text) if text else None
 
-    # The same pattern as the weather widget, deliberately: a thread that never
-    # raises, a long wait after success, a short one while there is nothing to show.
-    def _refresh_loop(self) -> None:
-        """Fetch the forecast again and again, in the background thread."""
-        while True:
-            delay = WEATHER_SECONDS
-            try:
-                if self.latitude is None or self.longitude is None:
-                    self.latitude, self.longitude = locate_city(self.city, fetch=_get_json)
-                self._fetch()
-            except (OSError, ValueError, KeyError, IndexError):
-                # Nothing to show yet: try again soon. Otherwise keep the old answer.
-                if self.answer is None:
-                    delay = RETRY_SECONDS
-            time.sleep(delay)
-
-    def _fetch(self) -> None:
-        """Ask for the forecast and keep the answer."""
-        url = DAILY_URL if self.daily else HOURLY_URL
-        self.answer = _get_json(url.format(latitude=self.latitude, longitude=self.longitude))
+    def update(self) -> None:
+        """Ask the API for the forecast; keep the last answer when it gives none."""
+        kind = "daily" if self.daily else "hourly"
+        if self.latitude is not None and self.longitude is not None:
+            answer = metrics_client.default().forecast(kind, latitude=self.latitude,
+                                                       longitude=self.longitude)
+        else:
+            answer = metrics_client.default().forecast(kind, city=self.city)
+        if answer is not None:
+            self.answer = answer
 
     def columns(self) -> list[tuple]:
         """The columns to draw, from the last answer (empty before the first one)."""

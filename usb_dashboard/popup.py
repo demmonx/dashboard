@@ -49,6 +49,9 @@ OPACITY = 0.45
 ALPHA = round(255 * OPACITY)  # the same, in the 0-255 scale that Windows uses
 POINT_SIZE = 11  # of the text
 BACKGROUND = "#b3261e"  # a red, so that it is not mistaken for another program
+# The pairing code's notice: a blue, so that it is never mistaken for a connection
+# problem (the red one) and reads as an invitation to act.
+PAIRING_BACKGROUND = "#1f5fa8"
 FOREGROUND = "#ffffff"
 WINDOW_TITLE = "USB Dashboard - connection lost"  # never drawn: names the window for tools and tests
 CLASS_NAME = "UsbDashboardNotice"
@@ -199,17 +202,24 @@ class CornerPopup(threading.Thread):
         # A daemon thread: it must never keep the program alive after Ctrl+C.
         super().__init__(name="popup", daemon=True)
         self.api = api
-        self.requests: queue.Queue[str | None] = queue.Queue()
-        # Set by the window thread only: the window's handle, what it says and
-        # whether it is on screen.
+        # Each request is (text, background) for a notice, or None to hide it: the
+        # colour travels with the text, so that two kinds of notice never mix.
+        self.requests: queue.Queue[tuple[str, str] | None] = queue.Queue()
+        # Set by the window thread only: the window's handle, what it says, its
+        # background colour and whether it is on screen.
         self.hwnd = None
         self.text = ""
+        self.background = BACKGROUND
         self.visible = False
         self.brush = self.font = None
 
-    def show(self, text: str) -> None:
-        """Display the notice, or change its text if it is already there."""
-        self.requests.put(text)
+    def show(self, text: str, background: str | None = None) -> None:
+        """Display the notice, or change its text if it is already there.
+
+        `background` is the notice's colour ("#rrggbb"); the red of connection
+        problems when not given.
+        """
+        self.requests.put((text, background or BACKGROUND))
 
     def hide(self) -> None:
         """Remove the notice (None is the queue's way of saying "hide")."""
@@ -221,7 +231,7 @@ class CornerPopup(threading.Thread):
         """Create the window (hidden), then handle its messages until the program ends."""
         api = self.api = self.api or windows_api()
         user32, gdi32 = api.user32, api.gdi32
-        self.brush = gdi32.CreateSolidBrush(colorref(BACKGROUND))
+        self.use_background(BACKGROUND)
         # Windows measures fonts in pixels; the text size is in points (1/72 inch),
         # and the number of pixels per inch depends on the screen's scaling.
         screen = user32.GetDC(None)
@@ -274,15 +284,27 @@ class CornerPopup(threading.Thread):
             return 0
         return user32.DefWindowProcW(hwnd, message, wparam, lparam)
 
+    def use_background(self, color: str) -> None:
+        """Paint the notice in this colour from now on (its brush is remade only on change)."""
+        gdi32 = self.api.gdi32
+        if self.brush is not None and color == self.background:
+            return
+        if self.brush is not None:
+            gdi32.DeleteObject(self.brush)  # the old colour's brush is no longer used
+        self.background = color
+        self.brush = gdi32.CreateSolidBrush(colorref(color))
+
     def serve(self) -> None:
         """Apply the pending requests, then keep a visible notice above the other windows."""
         try:
             while True:
-                text = self.requests.get_nowait()
-                if text is None:
+                request = self.requests.get_nowait()
+                if request is None:
                     self.api.user32.ShowWindow(self.hwnd, SW_HIDE)
                     self.visible = False
                 else:
+                    text, background = request
+                    self.use_background(background)
                     self.place(text)
         except queue.Empty:
             pass

@@ -1,17 +1,15 @@
 """Disk card: usage of a drive, and the system's read/write rates.
 
-The space used comes from one drive (the "drive" option), but the read and write
-rates are those of all the disks together: psutil's per-disk counters use
-physical disk names that cannot be matched reliably to a drive letter.
+The space used comes from one drive (the "drive" option), asked to the metrics
+service. The read and write rates are those of all the disks together: the
+per-disk counters use physical disk names that cannot be matched reliably to a
+drive letter, so the service reports the total.
 """
 
 from __future__ import annotations
 
-import time
-
-import psutil
-
-from usb_dashboard.drawing import bar, card, format_rate, rows
+from usb_dashboard import metrics_client
+from usb_dashboard.drawing import bar, card, format_rate, maybe, rows
 from usb_dashboard.palette import ACCENT, ERROR, MUTED, TEXT
 
 from .base import Widget
@@ -27,30 +25,16 @@ class Disk(Widget):
         # "d", "D:" and "D:\" all mean the same drive.
         letter = str(options["drive"]).strip()[0].upper()
         self.drive = f"{letter}:"
-        self.percent: float | None = 0.0  # None if the drive is not available
-        self.read_rate = 0.0  # bytes per second
-        self.write_rate = 0.0
-        # The counters only count bytes since boot; a rate is the difference
-        # between two readings divided by the time between them.
-        self._last_time = time.monotonic()
-        self._last_io = psutil.disk_io_counters()
+        self.percent: float | None = None  # None if the drive or the service gives no figure
+        self.read_rate: float | None = None  # bytes per second
+        self.write_rate: float | None = None
 
     def update(self) -> None:
-        """Read the drive's usage and work out the data rates since the last call."""
-        now = time.monotonic()
-        # Never zero, to be safe against two updates in the same clock tick.
-        elapsed = max(now - self._last_time, 1e-3)
-        io = psutil.disk_io_counters()
-        try:
-            self.percent = psutil.disk_usage(self.drive + "\\").percent
-        except OSError:
-            # An unplugged USB drive, for instance: say so instead of crashing.
-            self.percent = None
-        # disk_io_counters() returns None on machines without disk statistics.
-        if io and self._last_io:
-            self.read_rate = (io.read_bytes - self._last_io.read_bytes) / elapsed
-            self.write_rate = (io.write_bytes - self._last_io.write_bytes) / elapsed
-        self._last_time, self._last_io = now, io
+        """Ask the service for the drive's usage and the disks' rates."""
+        client = metrics_client.default()
+        self.percent = client.disk_percent(self.drive)
+        io = (client.metrics() or {}).get("disk_io") or {}
+        self.read_rate, self.write_rate = io.get("read"), io.get("write")
 
     def draw(self, draw) -> None:
         """Draw the card, or a notice if the drive cannot be read."""
@@ -58,7 +42,7 @@ class Disk(Widget):
         # Same geometry as the RAM card, so that the two line up side by side:
         # title bar, a text line at y=33, a bar at y=40.
         card(draw, (0, 0, width - 1, height - 1), f"DISK {self.drive}",
-             f"R {format_rate(self.read_rate)} · W {format_rate(self.write_rate)}")
+             f"R {maybe(self.read_rate, format_rate)} · W {maybe(self.write_rate, format_rate)}")
         if self.percent is None:
             rows(draw, 8, 33, width - 17, (("Drive unavailable", "", MUTED),))
             return

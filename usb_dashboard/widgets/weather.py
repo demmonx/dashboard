@@ -1,46 +1,17 @@
-"""Current weather of a city (Open-Meteo, no API key).
+"""Current weather of a city, read from the API (which asks Open-Meteo, no API key).
 
-The data comes from the network, which can be slow or down, so it is fetched by
-a background thread and draw() only shows the last values received. The dashboard
-therefore never waits for the network, and a lost connection just leaves the last
-known weather on the screen.
+The API keeps the answers for ten minutes, so update() is cheap even though the
+dashboard asks at every refresh. A lost connection just leaves the last known weather
+on the screen.
 """
 
 from __future__ import annotations
 
-import threading
-import time
-
+from usb_dashboard import metrics_client
 from usb_dashboard.drawing import fit, fmt, get_font, maybe
 from usb_dashboard.palette import ACCENT, CYAN, MUTED, TEXT
-from usb_dashboard.web import get_json as _get_json
-from usb_dashboard.web import locate_city
 
 from .base import Widget
-
-WEATHER_SECONDS = 600  # weather changes slowly: ask every ten minutes
-RETRY_SECONDS = 60  # after a failure, before the data has ever arrived
-# "timezone=auto" makes the service choose the time zone from the coordinates,
-# so the widget needs no time zone option of its own.
-FORECAST_URL = (
-    "https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}"
-    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-    "&timezone=auto"
-)
-
-# WMO weather codes used by Open-Meteo -> label.
-WEATHER_LABELS = {
-    0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
-    45: "Fog", 48: "Rime fog",
-    51: "Light drizzle", 53: "Drizzle", 55: "Heavy drizzle",
-    56: "Freezing drizzle", 57: "Freezing drizzle",
-    61: "Light rain", 63: "Rain", 65: "Heavy rain",
-    66: "Freezing rain", 67: "Freezing rain",
-    71: "Light snow", 73: "Snow", 75: "Heavy snow", 77: "Snow grains",
-    80: "Showers", 81: "Showers", 82: "Heavy showers",
-    85: "Snow showers", 86: "Snow showers",
-    95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with hail",
-}
 
 
 class Weather(Widget):
@@ -51,17 +22,15 @@ class Weather(Widget):
     def __init__(self, options) -> None:
         super().__init__(options)
         self.city = str(options["city"]).strip()
-        # Empty coordinates: the city is looked up by its name.
+        # Empty coordinates: the API looks the city up by its name.
         self.latitude = self._number(options["latitude"])
         self.longitude = self._number(options["longitude"])
         # None until the first answer: draw() shows dashes meanwhile.
         self.temperature: float | None = None
         self.humidity: float | None = None
         self.wind: float | None = None
-        # The text shown until data arrives, or for ever if the network is down.
+        # The text shown until data arrives, or for ever if the service is down.
         self.label = "Weather unavailable"
-        # A daemon thread dies with the program, so Ctrl+C is not held up by it.
-        threading.Thread(target=self._refresh_loop, daemon=True).start()
 
     @staticmethod
     def _number(text) -> float | None:
@@ -69,36 +38,19 @@ class Weather(Widget):
         text = str(text).strip().replace(",", ".")
         return float(text) if text else None
 
-    def _refresh_loop(self) -> None:
-        """Fetch the weather again and again, in the background thread."""
-        while True:
-            delay = WEATHER_SECONDS
-            try:
-                if self.latitude is None or self.longitude is None:
-                    self._locate()
-                self._fetch()
-            except (OSError, ValueError, KeyError, IndexError):
-                # Network down, bad answer, unknown city: never kill the thread.
-                if self.temperature is None:
-                    # Nothing to show yet, so try again soon; once there is
-                    # something, the next regular attempt is soon enough.
-                    delay = RETRY_SECONDS
-            time.sleep(delay)
-
-    def _locate(self) -> None:
-        """Find the city's coordinates from its name."""
-        # KeyError if the city is unknown. The download function is passed in so that
-        # this module's name for it (which the tests replace) is the one used.
-        self.latitude, self.longitude = locate_city(self.city, fetch=_get_json)
-
-    def _fetch(self) -> None:
-        """Ask for the current weather at the city's coordinates."""
-        url = FORECAST_URL.format(latitude=self.latitude, longitude=self.longitude)
-        current_weather = _get_json(url)["current"]
-        self.temperature = current_weather.get("temperature_2m")
-        self.humidity = current_weather.get("relative_humidity_2m")
-        self.wind = current_weather.get("wind_speed_10m")
-        self.label = WEATHER_LABELS.get(current_weather.get("weather_code"), "—")
+    def update(self) -> None:
+        """Ask the API for the weather; keep the last values when it gives none."""
+        if self.latitude is not None and self.longitude is not None:
+            answer = metrics_client.default().weather(latitude=self.latitude,
+                                                      longitude=self.longitude)
+        else:
+            answer = metrics_client.default().weather(city=self.city)
+        if answer is None:
+            return  # the service is down, or the city is unknown: keep what is shown
+        self.temperature = answer.get("temperature")
+        self.humidity = answer.get("humidity")
+        self.wind = answer.get("wind")
+        self.label = answer.get("label") or "—"
 
     def draw(self, draw) -> None:
         """Draw the last weather received (dashes until the first answer)."""

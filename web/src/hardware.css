@@ -1,0 +1,111 @@
+/* Cards of the hardware displays (processor, graphics card, audio, top processes).
+   The colours come from the theme variables of styles.css. */
+
+/* Smaller figure than a metric card: these cards hold several lines under it. */
+.hw-body .figure .big {
+  font-size: 1.8rem;
+}
+
+.hw-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hw-lines,
+.hw-audio,
+.hw-processes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.hw-line,
+.hw-audio li,
+.hw-processes li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  font-size: 0.92rem;
+}
+
+.hw-line dt,
+.hw-kind,
+.hw-rank {
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.hw-line dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* A device or process name that is too long is cut with an ellipsis, never overflows. */
+.hw-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.hw-audio li {
+  align-items: center;
+}
+
+.hw-audio .hw-kind {
+  width: 56px;
+}
+
+.hw-value {
+  flex: 0 0 auto;
+  color: var(--cyan);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hw-processes li {
+  align-items: center;
+}
+
+.hw-rank {
+  width: 1.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The boolean options of the editor's form: a row of check boxes. */
+.add-form > .hw-checks {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.add-form > .hw-checks legend {
+  color: var(--muted);
+  font-size: 0.85rem;
+  padding: 0;
+  margin-bottom: 4px;
+  width: 100%;
+}
+
+.hw-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}

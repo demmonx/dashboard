@@ -59,20 +59,5 @@ class CpuTemperatureTest(unittest.TestCase):
         self.assertIsNone(readings.cpu_temperature({"GPU temperature": 40.0}))
 
 
-class CpuWidgetTemperatureTest(unittest.TestCase):
-    """The processor card finds the temperature whatever it is called."""
-
-    def test_a_numbered_sensor_is_used(self):
-        """"CPU1 temperature" gives the temperature (it used to give a dash)."""
-        with mock.patch.object(cpu, "PerfCounters"), \
-                mock.patch.object(cpu.psutil, "cpu_freq", return_value=None), \
-                mock.patch.object(cpu, "cpu_name", return_value="x"):
-            widget = cpu.Cpu(options("cpu"))
-        widget.counters.read.return_value = [1.0, 1.0]
-        with mock.patch.object(cpu, "read_afterburner", return_value={"CPU1 temperature": 58.0}):
-            widget.update()
-        self.assertEqual(widget.temp, 58.0)
-
-
 if __name__ == "__main__":
     unittest.main()

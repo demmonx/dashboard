@@ -17,7 +17,7 @@ from pathlib import Path
 from usb_dashboard import autostart
 
 SCRIPT = Path(__file__).resolve().parent.parent / "tools" / "usb_dashboard.ps1"
-ACTIONS = ("status", "start", "stop", "restart", "logs", "install", "uninstall", "editor", "help")
+ACTIONS = ("status", "start", "stop", "restart", "logs", "install", "uninstall", "help")
 
 # Without PowerShell (another operating system) these tests cannot run; the project is
 # for Windows, where it is always there.
@@ -60,15 +60,6 @@ class ScriptTextTest(unittest.TestCase):
         for action in ACTIONS:
             self.assertIn(f"'{action}'", validate)
             self.assertRegex(self.text, rf"(?m)^\s+{action}\s+\S")
-
-    def test_the_editor_action_starts_the_editor_module(self):
-        """The editor action must launch the package's editor, not something else."""
-        self.assertIn("usb_dashboard.editor", self.text)
-
-    def test_the_editor_action_can_open_a_given_configuration_file(self):
-        """-Config must reach the editor's own --config option."""
-        self.assertIn("[string]$Config", self.text)
-        self.assertIn("'--config'", self.text)
 
     def test_the_daemon_is_recognised_by_its_command_line(self):
         """Only processes that run the daemon may be stopped, never other Python programs."""

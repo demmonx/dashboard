@@ -1,0 +1,233 @@
+/* The dashboard's top bar, its pages and the page carousel. The look of the pills and cards
+   comes from shell.css and styles.css; only what is new is styled here. */
+
+/* The top bar: the lock pill and, while unlocked, the page buttons. It wraps on a phone
+   instead of overflowing. */
+.dashboard-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+}
+
+/* The lock pill is a button, styled like the Live pill. */
+/* The lock button is sized like the connection pill beside it: same font, same line height. */
+/* Locked is green, like the Live pill; unlocked (below) is orange, as an edit in progress. */
+.lock-pill {
+  cursor: pointer;
+  color: var(--success);
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  font-family: inherit;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  margin: 0;
+}
+.lock-pill.unlocked {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.page-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dashboard-message {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* The carousel: the pages in a row, only one visible. The viewport clips the row, so a page
+   never scrolls the page sideways. */
+.carousel {
+  position: relative;
+}
+.carousel-viewport {
+  overflow: hidden;
+  width: 100%;
+  touch-action: pan-y;
+}
+.carousel-track {
+  display: flex;
+  width: 100%;
+  transition: transform 0.3s ease;
+}
+.carousel-page {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .carousel-track {
+    transition: none;
+  }
+}
+
+/* The arrows sit on the sides of the screen, on a wide screen only: a phone swipes. */
+.carousel-arrow {
+  display: none;
+  position: absolute;
+  top: 40%;
+  z-index: 5;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.carousel-arrow.previous {
+  left: 0;
+}
+.carousel-arrow.next {
+  right: 0;
+}
+.carousel-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (min-width: 600px) {
+  .carousel-arrow {
+    display: inline-flex;
+  }
+}
+
+/* The dots under the pages: one per page, the current one filled. */
+.carousel-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 0 0;
+}
+.carousel-dot {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+}
+.carousel-dot.active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* The top bar's two buttons. Add widget is green (success), Remove empty pages is orange (accent),
+   as in the lock pill; the text uses the page colour so it reads on both themes. They wrap with
+   the bar, so nothing scrolls sideways on a phone. */
+.dashboard-bar button.add-widget,
+.dashboard-bar button.remove-empty {
+  margin: 0;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--bg);
+  border-color: transparent;
+}
+.dashboard-bar button.add-widget {
+  background: color-mix(in srgb, var(--success) 30%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--success) 60%, transparent);
+  color: var(--text);
+}
+.dashboard-bar button.remove-empty {
+  background: var(--accent);
+}
+
+/* The add form of the top bar: a panel at the bottom right, beside the page, not over all of it.
+   Its width stops at the phone gutter, so it never scrolls the page sideways. */
+.add-panel {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 30;
+  width: min(420px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow: auto;
+  padding: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.add-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+.add-panel-close {
+  padding: 4px 8px;
+}
+
+/* The edit button of a card, in its top-left corner (the page selector is top-right). It is shown
+   only while the layout is unlocked on a wide screen, and a press on it never starts a drag. */
+.edit-button {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.edit-button:hover {
+  color: var(--text);
+}
+/* The title of an editable card starts after the button, so the two do not overlap. */
+.grid-cell.editable .card-head {
+  padding-left: 40px;
+}
+
+/* The edit panel: the same panel as the add form, with its buttons at the foot. Its form does not
+   scroll on its own (the panel scrolls), so that a panel never holds two scroll areas. */
+.add-panel.edit-panel .add-form.editor-form {
+  position: static;
+  max-height: none;
+  overflow: visible;
+}
+.edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+
+/* A card the pointer can carry: the whole card is the handle, so the cursor shows a grab. */
+.grid-cell.movable {
+  touch-action: none;
+  cursor: grab;
+}
+.grid-cell.carried {
+  z-index: 3;
+  cursor: grabbing;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* The info mark beside Add widget: the explanation of the unlocked dashboard, as a tooltip. */
+.dashboard-info {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: help;
+}

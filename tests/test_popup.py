@@ -48,9 +48,11 @@ class PopupTest(unittest.TestCase):
     # and nothing needs real threads or sleeping.
 
     def start(self, *requests):
-        """Queue the requests ("text" to show, None to hide), then run the window's body."""
+        """Queue the requests ("text" to show in red, None to hide), then run the window's body."""
         window = popup.CornerPopup(self.api)
         for request in requests:
+            if isinstance(request, str):
+                request = (request, popup.BACKGROUND)
             window.requests.put(request)
         window.run()
         return window
@@ -70,7 +72,7 @@ class PopupTest(unittest.TestCase):
         window.show("lost")
         window.hide()
         self.assertEqual([window.requests.get_nowait(), window.requests.get_nowait()],
-                         ["lost", None])
+                         [("lost", popup.BACKGROUND), None])
 
     def test_the_thread_does_not_keep_the_program_alive(self):
         """A daemon thread: Ctrl+C must not wait for the window."""
@@ -141,7 +143,7 @@ class PopupTest(unittest.TestCase):
         window = self.start("first")
         self.assertEqual(window.text, "first")
         self.api.user32.InvalidateRect.assert_called_with(HWND, None, True)
-        window.requests.put("second")
+        window.show("second")
         window.serve()
         self.assertEqual(window.text, "second")
 
@@ -199,6 +201,54 @@ class PopupTest(unittest.TestCase):
 # The functions below need neither a window nor the fake API's recorded calls: they
 # are plain arithmetic, but a wrong colour byte order or a wrong margin would only
 # show on the user's desktop, so they are pinned down here.
+
+    # -- colours ---------------------------------------------------------------
+
+    def brushes(self):
+        """The colours the window's brushes were made with, in order."""
+        return [call[0][0] for call in self.api.gdi32.CreateSolidBrush.call_args_list]
+
+    def test_a_notice_is_red_unless_told_otherwise(self):
+        """Connection problems keep the red: show() without a colour paints it red."""
+        window = popup.CornerPopup(self.api)
+        window.show("lost")
+        self.assertEqual(window.requests.get_nowait(), ("lost", popup.BACKGROUND))
+
+    def test_the_pairing_notice_is_blue(self):
+        """A pairing code is painted with the blue of PAIRING_BACKGROUND, not the red."""
+        self.assertNotEqual(popup.PAIRING_BACKGROUND, popup.BACKGROUND)
+        self.start(("Pairing code for a phone: 123 456", popup.PAIRING_BACKGROUND))
+        # The window starts red, then the pairing request makes the blue brush the one in use.
+        self.assertEqual(self.brushes()[-1], popup.colorref(popup.PAIRING_BACKGROUND))
+
+    def test_a_blue_blue_colour_is_a_real_blue(self):
+        """The blue has more blue than red or green: it reads as blue, not as grey."""
+        red, green, blue = (int(popup.PAIRING_BACKGROUND[i:i + 2], 16) for i in (1, 3, 5))
+        self.assertTrue(blue > red and blue > green)
+
+    def test_the_colour_of_a_notice_is_painted_when_it_is_shown(self):
+        """A red notice then a blue one: each is painted in its own colour, in order."""
+        window = self.start(("lost", popup.BACKGROUND),
+                            ("code", popup.PAIRING_BACKGROUND))
+        self.assertEqual(self.brushes(), [popup.colorref(popup.BACKGROUND),
+                                          popup.colorref(popup.PAIRING_BACKGROUND)])
+        self.assertEqual(window.background, popup.PAIRING_BACKGROUND)
+
+    def test_the_old_brush_is_deleted_when_the_colour_changes(self):
+        """No brush is leaked: the replaced one goes, the one in use stays."""
+        # Distinct handles, so that the test can tell the brushes apart.
+        self.api.gdi32.CreateSolidBrush.side_effect = [101, 102]
+        self.start(("lost", popup.BACKGROUND), ("code", popup.PAIRING_BACKGROUND))
+        deleted = [call[0][0] for call in self.api.gdi32.DeleteObject.call_args_list]
+        # The red brush goes as soon as the blue notice replaces it; the blue one is
+        # deleted when the window thread ends.
+        self.assertEqual(deleted[0], 101)
+        self.assertIn(102, deleted)
+
+    def test_the_same_colour_is_not_remade(self):
+        """Two notices in the same colour share one brush (no work per request)."""
+        self.start("first", "second")
+        self.assertEqual(self.brushes(), [popup.colorref(popup.BACKGROUND)])
 
 
 class HelpersTest(unittest.TestCase):

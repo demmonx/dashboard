@@ -3,10 +3,10 @@
 To add a kind, create a module with a Widget subclass, list it in CLASSES here
 and describe it (size, options) in catalog.py.
 
-Importing this package imports every widget module, and with them the hardware
-readers (sensors.py) and the palette. The palette reads the configuration when it
-is imported, so this package must be imported after config.load() has run: see
-daemon.main().
+Importing this package imports every widget module, and with them the metrics client
+and the palette. Widgets never read the hardware: they ask the metrics service (see
+metrics_api.py). The palette reads the configuration when it is imported, so this
+package must be imported after config.load() has run: see daemon.main().
 """
 
 from __future__ import annotations

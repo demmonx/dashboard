@@ -1,0 +1,24 @@
+{
+  "name": "usb-dashboard-web",
+  "version": "1.0.0",
+  "description": "Browser interface of the USB dashboard (served by the API).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run"
+  },
+  "type": "module",
+  "dependencies": {
+    "lucide-react": "1.86.0",
+    "react": "19.1.10",
+    "react-dom": "19.1.10",
+    "react-grid-layout": "1.5.4",
+    "uplot": "1.6.32"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "5.1.2",
+    "vite": "7.3.8",
+    "vitest": "5.1.2"
+  },
+  "private": true
+}
