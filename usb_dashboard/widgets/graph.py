@@ -1,13 +1,13 @@
 """History graph: a curve of the last minutes of one figure (CPU, GPU, RAM, network).
 
-The values are not read here: a background sampler records them all the time, in
-usb_dashboard.history, so that the curve has no holes when its page was hidden.
-This widget only draws what is recorded.
+The values are not read here: the metrics service records them all the time (see
+usb_dashboard.history), so that the curve has no holes when its page was hidden.
+This widget asks the service for them and only draws what it gets.
 """
 
 from __future__ import annotations
 
-from usb_dashboard import history
+from usb_dashboard import metrics_client
 from usb_dashboard.drawing import card, format_rate, get_font, maybe
 from usb_dashboard.palette import ACCENT, LINE, MUTED
 
@@ -60,10 +60,15 @@ class Graph(Widget):
         # The option is in minutes (what people think in); the history works in
         # seconds, like the clock it is stamped with.
         self.seconds = int(options["minutes"]) * 60
+        self._values: list[float] = []
+
+    def update(self) -> None:
+        """Ask the service for the recorded values of the window (none if it is unreachable)."""
+        self._values = metrics_client.default().history(self.metric, self.seconds)
 
     def values(self) -> list[float]:
-        """The recorded values to draw, oldest first."""
-        return history.HISTORY.series(self.metric, self.seconds)
+        """The values read by update(), oldest first."""
+        return self._values
 
     def draw(self, draw) -> None:
         """Draw the card, the curve and, as subtitle, the latest value."""

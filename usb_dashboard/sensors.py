@@ -1,9 +1,10 @@
-"""Low-level readers for Windows hardware data, used by the widgets.
+"""Low-level readers for Windows hardware data, used by the metrics service.
 
 - Performance counters (PDH): CPU usage and frequency, like Task Manager.
 - NVML (nvml.dll, NVIDIA driver): GPU usage, clock and temperature.
 - MSI Afterburner's shared memory: CPU temperature, and FPS as a fallback.
 - RivaTuner Statistics Server (RTSS) shared memory: FPS.
+- The default audio devices, through pycaw (Windows Core Audio), see widgets/audio.py.
 
 Nothing here knows about the screen or about drawing.
 
@@ -15,15 +16,20 @@ and sizes are commented: they come from the tools' SDK headers and must not be
 changed without checking them.
 
 This module cannot be unit tested without the real hardware, which is why it is
-left out of the coverage measurement (see .coveragerc). The widgets that use it
-keep their own logic separate so that they can be tested with fake values.
+left out of the coverage measurement (see .coveragerc). The logic that uses its
+results lives in metrics.py, which is tested with fake readings.
 """
 
 from __future__ import annotations
 
 import ctypes
+import socket
 import subprocess
 from ctypes import wintypes
+
+import psutil
+
+from usb_dashboard import metrics
 
 
 class _PdhValue(ctypes.Structure):
@@ -324,3 +330,97 @@ def ram_speed() -> int | None:
         return int(output.stdout.strip())
     except (OSError, ValueError, subprocess.SubprocessError):
         return None
+
+
+def cpu_name() -> str:
+    """Short CPU name, e.g. "Ryzen 5 5600X"."""
+    import winreg
+
+    try:
+        # The name Windows shows in the system properties, e.g.
+        # "AMD Ryzen 5 5600X 8-Core Processor".
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as key:
+            name = winreg.QueryValueEx(key, "ProcessorNameString")[0]
+    except OSError:
+        return "CPU"
+    # Drop the marketing noise so that the name fits in the card's header.
+    for noise in ("AMD ", "Intel(R) Core(TM) ", "Intel ", "(R)", "(TM)",
+                  "Processor", "CPU"):
+        name = name.replace(noise, "")
+    return " ".join(part for part in name.split() if not part.endswith("-Core"))
+
+
+# --- Wiring ---------------------------------------------------------------------
+
+
+def default_readers() -> metrics.Readers:
+    """The readers of the metrics service, wired to the Windows sources.
+
+    This is the only place that connects the hardware to the collector, which is
+    why it is left out of the coverage (see .coveragerc): each function below is a
+    one-line call to a library, and the logic that uses their results is tested in
+    metrics.py. The NVIDIA card is opened once here, as the service starts.
+    """
+    perf = PerfCounters(r"\Processor Information(_Total)\% Processor Utility",
+                        r"\Processor Information(_Total)\% Processor Performance")
+    try:
+        nvidia = NvidiaGpu()
+    except OSError:
+        nvidia = None  # no NVIDIA driver: the GPU figures come from Afterburner
+
+    def nvidia_figures():
+        """(usage, clock, temperature, fan RPM) of the NVIDIA card, or None without one."""
+        if nvidia is None:
+            return None
+        usage, clock, temperature = nvidia.read()
+        return usage, clock, temperature, nvidia.fan_rpm()
+
+    def memory():
+        """(used, total, percent) of the RAM."""
+        figures = psutil.virtual_memory()
+        return figures.used, figures.total, figures.percent
+
+    def network():
+        """(bytes received, bytes sent) since boot."""
+        counters = psutil.net_io_counters()
+        return counters.bytes_recv, counters.bytes_sent
+
+    def disk():
+        """(bytes read, bytes written) since boot, or None without disk statistics."""
+        counters = psutil.disk_io_counters()
+        return None if counters is None else (counters.read_bytes, counters.write_bytes)
+
+    def drive_usage(drive: str) -> float:
+        """Percent used of a drive ("C:"); OSError when it is not available."""
+        return psutil.disk_usage(drive + "\\").percent
+
+    def static() -> dict:
+        """The facts that do not change: names, base frequency, RAM speed (slow)."""
+        frequency = psutil.cpu_freq()
+        return {"cpu_name": cpu_name(), "cpu_threads": psutil.cpu_count(),
+                "cpu_base_mhz": frequency.max if frequency else None,
+                "gpu_name": nvidia.name if nvidia else None, "ram_speed": ram_speed()}
+
+    def audio() -> list[tuple[str, str, float | None, bool]]:
+        """The default output and input devices, as widgets/audio.audio_devices() gives them."""
+        # Imported here, not at the top: the widgets package reads the configuration when
+        # it is imported (through its palette), and pycaw is only loaded when first needed.
+        from usb_dashboard.widgets.audio import audio_devices
+        return audio_devices()
+
+    def address() -> str | None:
+        """This computer's IPv4 address on the local network, from the interfaces that are up."""
+        stats = psutil.net_if_stats()
+        found = []
+        for name, addresses in psutil.net_if_addrs().items():
+            if name in stats and not stats[name].isup:
+                continue
+            found += [item.address for item in addresses if item.family == socket.AF_INET]
+        return metrics.pick_address(found)
+
+    return metrics.Readers(
+        perf=perf.read, afterburner=read_afterburner, rtss_fps=read_rtss_fps,
+        nvidia=nvidia_figures, memory=memory, network=network, disk=disk,
+        processes=metrics.read_processes, drive_usage=drive_usage, static=static,
+        address=address, audio=audio)

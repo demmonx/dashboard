@@ -1,4 +1,26 @@
 classDiagram
+    class Api {
+        +collector
+        +lan
+        +pairing
+        +sessions
+        +settings_path
+        +sources
+        +handle(path, query)
+        -_route(path, query, method, body, token, local)
+        -_history(query)
+        -_disk(query)
+        -_feeds(query)
+        -_location(query)
+        -_weather(query)
+        -_forecast(query)
+        -_upstream(fetch, what)
+        -_require_access(token, local)
+        -_auth(path, method, body, token, local)
+        -_settings(method, body, token, local)
+        -_previous_document(path)
+        -_read_settings(path)
+    }
     class Audio {
         +type
         +devices
@@ -23,48 +45,62 @@ classDiagram
         +update()
         +draw(draw)
     }
-    class ColorPicker {
-        +bar
-        +bar_image
-        +bar_marker
-        +canvas
-        +channels
-        +hex
-        +initial
-        +marker
-        +marker_inner
-        +new
-        +old
-        +result
-        +square_image
-        +square_item
-        +updating
-        +rgb()
-        +refresh(redraw_square)
-        +on_square(event)
-        +on_bar(event)
-        +set_rgb(rgb)
-        +from_channels()
-        +from_hex()
-        +accept()
-    }
-    class ColorRow {
-        +current
-        +hex
-        +label
-        +swatch
-        +set(value)
-        +pick()
-        +get()
+    class Collector {
+        -_halt
+        -_last_error
+        -_latest
+        -_lock
+        -_meters
+        -_missing
+        -_reported
+        -_static
+        -_totals
+        +history
+        +interval
+        +readers
+        +report
+        -_report_problems(current)
+        -_rate(name, total)
+        +sample_once()
+        +latest()
+        +static()
+        -_load_static()
+        +run()
+        -_round()
+        +stop()
     }
     class Config {
         +colors
         +pages
         +hotkeys
+        +web
         +check()
         -_check_hotkeys()
     }
     class ConfigError {
+    }
+    class ConfigReloader {
+        +dashboard
+        +listener
+        +notice
+        +popup
+        +watch
+        +show_notice(text)
+        +clear_notice()
+        +poll()
+        +apply(settings)
+    }
+    class ConfigWatch {
+        -_next_check
+        +clock
+        +current
+        +path
+        +remembered
+        +seconds
+        +remember(value)
+        +changed()
+        +due()
+        +seconds_until_due()
     }
     class ConnectionAlert {
         +popup
@@ -74,16 +110,18 @@ classDiagram
     }
     class CornerPopup {
         +api
+        +background
         +brush
         +font
         +hwnd
         +requests
         +text
         +visible
-        +show(text)
+        +show(text, background)
         +hide()
         +run()
         +window_procedure(hwnd, message, wparam, lparam)
+        +use_background(color)
         +serve()
         +place(text)
         +measure(text)
@@ -91,11 +129,10 @@ classDiagram
     }
     class Cpu {
         +type
-        +base_mhz
-        +counters
         +cpu_name
         +mhz
         +temp
+        +threads
         +usage
         +update()
         +draw(draw)
@@ -105,64 +142,16 @@ classDiagram
         +bands
         +switcher
         +background
+        +reloader
     }
     class Disk {
         +type
-        -_last_io
-        -_last_time
         +drive
         +percent
         +read_rate
         +write_rate
         +update()
         +draw(draw)
-    }
-    class Drag {
-        +name
-        +box
-        +result
-        +swapped
-        +guides
-    }
-    class Editor {
-        +colors
-        +current
-        +hotkey_vars
-        +pages
-        +path
-        +path_label
-        +tabs
-        +kinds()
-        +variables()
-        +build_page_bar()
-        +build_shortcuts()
-        +refresh_page_shortcuts()
-        +new_page_data(name, hotkey)
-        +refresh_page_bar()
-        +stash_positions()
-        +load_current_page()
-        +switch_page(index)
-        +add_page()
-        +delete_page()
-        +build_widgets()
-        +build_layout()
-        +build_colors()
-        +list_text(name)
-        +fill_list(selected)
-        +selected_widget()
-        +on_list_select()
-        +select_widget(name)
-        +make_variables(kind, values)
-        +show_options(name)
-        +new_id(kind)
-        +add_widget()
-        +remove_widget()
-        +show(settings)
-        +reload()
-        +use_defaults()
-        +open_file()
-        +collect()
-        +save()
     }
     class Forecast {
         +type
@@ -173,8 +162,7 @@ classDiagram
         +latitude
         +longitude
         -_number(text)
-        -_refresh_loop()
-        -_fetch()
+        +update()
         +columns()
         +draw(draw)
     }
@@ -184,7 +172,6 @@ classDiagram
         +fps
         +gpu_name
         +mhz
-        +nvidia
         +temp
         +usage
         +update()
@@ -192,8 +179,10 @@ classDiagram
     }
     class Graph {
         +type
+        -_values
         +metric
         +seconds
+        +update()
         +values()
         +draw(draw)
     }
@@ -209,42 +198,32 @@ classDiagram
         +bindings
         +run()
     }
-    class LayoutEditor {
-        +boxes
-        +canvas
-        +drag
-        +grab_offset
-        +kinds
-        +magnet
-        +message
-        +selected
-        +snapping
-        +status
-        +set_widgets(widgets)
-        +get_positions()
-        +add(name, kind)
-        +remove(name)
-        +select(name)
-        +refresh()
-        +rect(box)
-        +draw_outline(box, color, dash, width)
-        +draw_block(name, box, colors, clashing, ghost, dragged)
-        +show_status()
-        +block_at(x, y)
-        +on_press(event)
-        +on_drag(event)
-        +on_release(_event)
-        +nudge(dx, dy)
-        +drag_to(x, y, snap)
-        +describe(drag)
-        +swap_target(name, box)
-        +edges(name, axis)
-        +snap_axis(start, length, edges)
+    class MetricsClient {
+        -_cache
+        -_clock
+        -_reachable
+        -_report
+        -_retry_at
+        +base_url
+        +get(path)
+        -_set_reachable(reachable, detail)
+        +metrics()
+        +system()
+        +history(metric, seconds)
+        +disk_percent(drive)
+        +feed(url)
+        +weather(city, latitude, longitude)
+        +forecast(kind, city, latitude, longitude)
+    }
+    class MetricsServer {
+        +daemon_threads
+        +api
+        +handle_error(request, client_address)
+        +url()
     }
     class Network {
         +type
-        -_last_io
-        -_last_time
+        +address
         +down
         +up
         +update()
@@ -266,6 +245,12 @@ classDiagram
         +minimum
         +maximum
     }
+    class Outcome {
+        +status
+        +checksum
+        +config
+        +message
+    }
     class PAINTSTRUCT {
         -_fields_
     }
@@ -275,13 +260,6 @@ classDiagram
         +hotkey
         +boxes()
         +check()
-    }
-    class PageData {
-        +name
-        +hotkey
-        +kinds
-        +variables
-        +positions
     }
     class PageSwitcher {
         -_changed
@@ -293,6 +271,23 @@ classDiagram
         +next()
         +previous()
         +wait(timeout)
+    }
+    class Pairing {
+        -_clock
+        -_code
+        -_expires
+        -_label
+        -_lock
+        -_wrong
+        -_clear()
+        +request(label)
+        +pending()
+        +redeem(text)
+    }
+    class PairingNotice {
+        +pairing
+        +text
+        +tick()
     }
     class PerfCounters {
         -_FMT_DOUBLE
@@ -324,6 +319,24 @@ classDiagram
     class RateMeter {
         -_last
     }
+    class Readers {
+        +perf
+        +afterburner
+        +rtss_fps
+        +nvidia
+        +memory
+        +network
+        +disk
+        +processes
+        +drive_usage
+        +static
+        +address
+        +audio
+    }
+    class RequestError {
+        +message
+        +status
+    }
     class Rss {
         +type
         +count
@@ -332,15 +345,8 @@ classDiagram
         +refresh
         +title_option
         +url
-        -_refresh_loop()
-        +fetch()
+        +update()
         +draw(draw)
-    }
-    class Sampler {
-        -_halt
-        +sample_once()
-        +run()
-        +stop()
     }
     class Screen {
         +serial
@@ -350,6 +356,27 @@ classDiagram
         +close()
     }
     class ScreenError {
+    }
+    class Sessions {
+        -_items
+        -_lock
+        -_load()
+        -_save()
+        +create(label)
+        -_forget_expired(now)
+        +check(token)
+        +listing()
+        +revoke(ident)
+    }
+    class Sources {
+        -_cache
+        -_lock
+        -_places
+        -_cached(key, seconds, fetch)
+        +feed(url)
+        +locate(city)
+        +weather(latitude, longitude)
+        +forecast(latitude, longitude, kind)
     }
     class Stopwatch {
         -_before
@@ -388,6 +415,8 @@ classDiagram
         +status()
         +draw(draw)
     }
+    class UnknownPlace {
+    }
     class WNDCLASSW {
         -_fields_
     }
@@ -401,9 +430,7 @@ classDiagram
         +temperature
         +wind
         -_number(text)
-        -_refresh_loop()
-        -_locate()
-        -_fetch()
+        +update()
         +draw(draw)
     }
     class Widget {
@@ -429,6 +456,15 @@ classDiagram
         +label
         +size
         +options
+    }
+    class _Handler {
+        +do_GET()
+        -_file(file)
+        +do_PUT()
+        +do_POST()
+        -_session_token()
+        -_answer(method, body)
+        +log_message(format)
     }
     class _NvmlFanSpeedInfo {
         -_fields_

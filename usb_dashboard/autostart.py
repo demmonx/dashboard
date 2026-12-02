@@ -36,7 +36,7 @@ from xml.sax.saxutils import escape
 TASK_NAME = "USB Dashboard"
 # The project folder: the one that contains the usb_dashboard package. The task
 # starts there, so that `python -m usb_dashboard.daemon` finds the package and
-# config.xml.
+# config.json.
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 # Seconds to wait after logon before starting: the USB screen, the audio service and
 # the monitoring programs (MSI Afterburner) are not always ready at the very first

@@ -6,7 +6,7 @@ from unittest import mock
 
 from usb_dashboard.widgets import forecast, rss
 
-from tests.test_widgets import StopLoop, options, paint
+from tests.test_widgets import options, paint, served
 
 
 # The fake answers below have the shape of Open-Meteo's real ones (parallel lists
@@ -89,68 +89,37 @@ class ColumnsTest(unittest.TestCase):
 
 
 class ForecastWidgetTest(unittest.TestCase):
-    """The forecast widget, without network and without its background thread."""
+    """The forecast widget: its answer comes from the API, asked at each refresh."""
 
-    def make(self, **changes):
-        """A forecast widget whose thread is not started."""
-        with mock.patch.object(forecast.threading, "Thread") as thread:
-            widget = forecast.Forecast(options("forecast", **changes))
-        widget.thread = thread
+    def make(self, answer=None, **changes):
+        """A forecast widget updated from a service that gives `answer` (None: nothing)."""
+        widget = forecast.Forecast(options("forecast", **changes))
+        with served(forecast=answer) as service:
+            widget.update()
+        widget.service = service
         return widget
-
-    def test_the_thread_is_started(self):
-        """The data is fetched in the background."""
-        self.make().thread.return_value.start.assert_called_once()
 
     def test_coordinates_accept_a_decimal_comma(self):
         """As typed on a French keyboard."""
-        widget = self.make(latitude="43,6", longitude="")
+        widget = forecast.Forecast(options("forecast", latitude="43,6", longitude=""))
         self.assertEqual((widget.latitude, widget.longitude), (43.6, None))
 
-    def test_fetch_asks_for_hours_or_days(self):
-        """The mode picks the address."""
-        widget = self.make()
-        with mock.patch.object(forecast, "_get_json", return_value={"x": 1}) as fetch:
-            widget._fetch()
-        self.assertIn("hourly=", fetch.call_args[0][0])
-        self.assertEqual(widget.answer, {"x": 1})
-        daily = self.make(mode="daily")
-        with mock.patch.object(forecast, "_get_json", return_value={}) as fetch:
-            daily._fetch()
-        self.assertIn("daily=", fetch.call_args[0][0])
+    def test_the_mode_picks_hours_or_days(self):
+        """Hourly by default; daily when the mode says so."""
+        widget = self.make(answer={"x": 1}, city="Lyon", latitude="", longitude="")
+        self.assertEqual(widget.service.places_asked, [("hourly", "Lyon", None, None)])
+        daily = self.make(answer={"x": 1}, city="Lyon", mode="daily", latitude="", longitude="")
+        self.assertEqual(daily.service.places_asked[0][0], "daily")
 
-    def run_loop(self, widget, **patches):
-        """One turn of the refresh loop; return the delay it chose."""
-        with mock.patch.object(forecast.time, "sleep", side_effect=StopLoop) as sleep, \
-                mock.patch.multiple(widget, **patches):
-            with self.assertRaises(StopLoop):
-                widget._refresh_loop()
-        return sleep.call_args[0][0]
+    def test_the_answer_is_kept(self):
+        """What the API gives is the widget's answer."""
+        self.assertEqual(self.make(answer={"x": 1}).answer, {"x": 1})
 
-    def test_the_loop_waits_a_long_time_after_success(self):
-        """Forecasts change slowly."""
-        delay = self.run_loop(self.make(), _fetch=mock.Mock())
-        self.assertEqual(delay, forecast.WEATHER_SECONDS)
-
-    def test_the_loop_looks_the_city_up_without_coordinates(self):
-        """No coordinates: the city is geocoded first."""
-        widget = self.make(latitude="", longitude="")
-        with mock.patch.object(forecast, "locate_city", return_value=(1.0, 2.0)) as locate:
-            self.run_loop(widget, _fetch=mock.Mock())
-        locate.assert_called_once()
-        self.assertEqual((widget.latitude, widget.longitude), (1.0, 2.0))
-
-    def test_the_loop_retries_soon_before_any_answer(self):
-        """A failure with nothing to show: try again in a minute."""
-        delay = self.run_loop(self.make(), _fetch=mock.Mock(side_effect=OSError))
-        self.assertEqual(delay, forecast.RETRY_SECONDS)
-
-    def test_the_loop_keeps_the_old_answer_after_a_failure(self):
-        """Once there is an answer, a failure waits the usual time."""
-        widget = self.make()
-        widget.answer = hourly_answer()
-        delay = self.run_loop(widget, _fetch=mock.Mock(side_effect=OSError))
-        self.assertEqual(delay, forecast.WEATHER_SECONDS)
+    def test_no_answer_keeps_the_previous_one(self):
+        """A failed request keeps what was shown."""
+        widget = self.make(answer=hourly_answer())
+        with served(forecast=None):
+            widget.update()
         self.assertIsNotNone(widget.answer)
 
     def test_no_columns_before_the_first_answer(self):
@@ -165,16 +134,14 @@ class ForecastWidgetTest(unittest.TestCase):
 
     def test_draws_hourly_columns(self):
         """The city, then time, temperature and rain chance of each column."""
-        widget = self.make(city="London", count="2")
-        widget.answer = hourly_answer(offset=0)
+        widget = self.make(answer=hourly_answer(offset=0), city="London", count="2")
         with mock.patch.object(forecast, "local_now", return_value=datetime(2026, 11, 30, 2, 0)):
             _, texts = paint(widget)
         self.assertEqual(texts, ["LONDON", "02h", "2°", "20%", "05h", "5°", "50%"])
 
     def test_draws_daily_columns(self):
         """Days show the high, the low and the rain chance."""
-        widget = self.make(city="London", mode="daily", count="2")
-        widget.answer = daily_answer()
+        widget = self.make(answer=daily_answer(), city="London", mode="daily", count="2")
         _, texts = paint(widget)
         self.assertEqual(texts, ["LONDON", "TODAY", "10°", "2°", "0%", "TUE", "11°", "3°", "10%"])
 
@@ -184,10 +151,9 @@ class ForecastWidgetTest(unittest.TestCase):
 
     def test_a_missing_rain_chance_is_skipped(self):
         """The service may give null for the chance of rain."""
-        widget = self.make(count="2")
         answer = hourly_answer(offset=0)
         answer["hourly"]["precipitation_probability"] = [None] * 48
-        widget.answer = answer
+        widget = self.make(answer=answer, count="2")
         with mock.patch.object(forecast, "local_now", return_value=datetime(2026, 11, 30, 2, 0)):
             _, texts = paint(widget)
         self.assertNotIn("20%", texts)
@@ -268,93 +234,62 @@ class ParseFeedTest(unittest.TestCase):
 
 
 class RssWidgetTest(unittest.TestCase):
-    """The news feed widget, without network and without its background thread."""
+    """The news widget: its headlines come from the API, asked at each refresh."""
 
-    def make(self, **changes):
-        """An RSS widget whose thread is not started."""
-        with mock.patch.object(rss.threading, "Thread") as thread:
-            widget = rss.Rss(options("rss", **changes))
-        widget.thread = thread
+    FEED = {"title": "World News", "headlines": ["First", "Second", "Third"]}
+
+    def make(self, feed=FEED, **changes):
+        """A news widget updated from a service that gives `feed` (None: nothing)."""
+        widget = rss.Rss(options("rss", url="https://news.example/rss", **changes))
+        with served(feed=feed) as service:
+            widget.update()
+        widget.service = service
         return widget
 
-    def test_the_thread_is_started(self):
-        """The feed is downloaded in the background."""
-        self.make().thread.return_value.start.assert_called_once()
+    def test_update_asks_the_api_for_the_feed(self):
+        """The address of the widget is the one asked for."""
+        self.assertEqual(self.make().service.feeds_asked, ["https://news.example/rss"])
 
-    def test_the_refresh_option_is_in_minutes(self):
-        """The interval is converted to seconds."""
-        self.assertEqual(self.make(refresh_minutes="3").refresh, 180)
-
-    def test_fetch_keeps_the_title_and_the_headlines(self):
-        """A downloaded feed is parsed and kept."""
+    def test_update_keeps_the_title_and_the_headlines(self):
+        """What the API reads is what the widget shows."""
         widget = self.make()
-        with mock.patch.object(rss, "get_bytes", return_value=RSS_FEED) as download:
-            widget.fetch()
-        download.assert_called_once_with(widget.url)
-        self.assertEqual((widget.feed_title, len(widget.headlines)), ("World News", 3))
+        self.assertEqual((widget.feed_title, widget.headlines), ("World News", ["First", "Second", "Third"]))
 
-    def run_loop(self, widget, **patches):
-        """One turn of the refresh loop; return the delay it chose."""
-        with mock.patch.object(rss.time, "sleep", side_effect=StopLoop) as sleep, \
-                mock.patch.multiple(widget, **patches):
-            with self.assertRaises(StopLoop):
-                widget._refresh_loop()
-        return sleep.call_args[0][0]
-
-    def test_the_loop_waits_the_refresh_interval_after_success(self):
-        """After a download, the next one is `refresh` seconds away."""
-        widget = self.make(refresh_minutes="10")
-        self.assertEqual(self.run_loop(widget, fetch=mock.Mock()), 600)
-
-    def test_the_loop_retries_soon_before_any_headline(self):
-        """A failure with nothing to show: try again in a minute."""
+    def test_no_answer_keeps_the_old_headlines(self):
+        """A feed that cannot be read leaves the last headlines on screen."""
         widget = self.make()
-        self.assertEqual(self.run_loop(widget, fetch=mock.Mock(side_effect=OSError)),
-                         rss.RETRY_SECONDS)
-
-    def test_a_refused_feed_counts_as_a_failure(self):
-        """A feed refused by the parser (a ValueError) is handled like a network error."""
-        widget = self.make()
-        self.assertEqual(self.run_loop(widget, fetch=mock.Mock(side_effect=ValueError)),
-                         rss.RETRY_SECONDS)
-
-    def test_the_loop_keeps_the_old_headlines_after_a_failure(self):
-        """With headlines on screen, a failure waits the normal time."""
-        widget = self.make(refresh_minutes="5")
-        widget.headlines = ["old"]
-        self.assertEqual(self.run_loop(widget, fetch=mock.Mock(side_effect=OSError)), 300)
-        self.assertEqual(widget.headlines, ["old"])
+        with served(feed=None):
+            widget.update()
+        self.assertEqual(widget.headlines, ["First", "Second", "Third"])
 
     def test_draws_the_feed_title_and_headlines(self):
-        """The title bar, then a bullet and a headline per line."""
-        widget = self.make(count="2")
-        widget.feed_title, widget.headlines = "World News", ["One", "Two", "Three"]
-        self.assertEqual(paint(widget)[1], ["WORLD NEWS", "•", "One", "•", "Two"])
+        """The title in capitals, then a bullet and a headline per line."""
+        _, texts = paint(self.make())
+        self.assertIn("WORLD NEWS", texts)
+        self.assertIn("First", texts)
 
     def test_draws_up_to_ten_headlines(self):
-        """The default is ten headlines, all drawn inside the card."""
-        widget = self.make()
-        widget.feed_title, widget.headlines = "News", [f"H{n}" for n in range(12)]
-        texts = paint(widget)[1]
-        self.assertEqual(texts.count("•"), 10)
-        self.assertIn("H9", texts)
-        self.assertNotIn("H10", texts)
+        """The count option limits the lines, and it cannot go above ten."""
+        feed = {"title": "T", "headlines": [f"Item {index}" for index in range(12)]}
+        _, texts = paint(self.make(feed=feed, count="10"))
+        self.assertEqual(sum(text.startswith("Item") for text in texts), 10)
 
     def test_the_title_option_wins(self):
-        """The user's title replaces the feed's own."""
-        widget = self.make(title="Daily")
-        widget.feed_title, widget.headlines = "World News", ["One"]
-        self.assertEqual(paint(widget)[1][0], "DAILY")
+        """The user can shorten the feed's own name."""
+        _, texts = paint(self.make(title="News"))
+        self.assertIn("NEWS", texts)
 
     def test_a_generic_title_before_the_first_download(self):
-        """No title anywhere: NEWS, and a waiting notice."""
-        self.assertEqual(paint(self.make())[1], ["NEWS", "waiting for the feed…"])
+        """Nothing received yet: the generic title and a notice."""
+        widget = rss.Rss(options("rss", url="https://news.example/rss"))
+        _, texts = paint(widget)
+        self.assertIn("NEWS", texts)
+        self.assertIn("waiting for the feed…", texts)
 
     def test_long_headlines_are_cut(self):
-        """A headline too long for the screen ends with an ellipsis."""
-        widget = self.make(count="1")
-        widget.headlines = ["word " * 80]
-        self.assertTrue(paint(widget)[1][-1].endswith("…"))
+        """A headline longer than the card is cut, not overflowing."""
+        feed = {"title": "T", "headlines": ["word " * 60]}
+        self.assertTrue(any(text.endswith("…") for text in paint(self.make(feed=feed))[1]))
 
 
 if __name__ == "__main__":

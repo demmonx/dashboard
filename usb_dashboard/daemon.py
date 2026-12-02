@@ -24,12 +24,17 @@ hotkey_listener.py) change the page; the main loop then wakes up at once and
 shows the new page without waiting for the next refresh. Only the page on screen
 is updated: the widgets of the other pages are built at start-up but sleep.
 
+The configuration file is watched while the daemon runs (see reload.py): an edit
+is applied without a restart. The screen stays open; the pages, the colours and
+the shortcuts are replaced (see ConfigReloader).
+
 Third-party packages: pip install pyserial pillow psutil pycaw
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
 import sys
 import time
 import traceback
@@ -41,8 +46,9 @@ from typing import TYPE_CHECKING
 
 from PIL import Image, ImageDraw
 
-from usb_dashboard import config
-from usb_dashboard import history
+from usb_dashboard import config, logfile
+from usb_dashboard import reload as config_reload
+from usb_dashboard import metrics_api, metrics_client, pairing_notice
 from usb_dashboard.connection_alert import ConnectionAlert
 from usb_dashboard import layout
 from usb_dashboard.pages import PageSwitcher
@@ -92,6 +98,27 @@ class Dashboard:
     bands: list[list[tuple[int, int]]]  # per page: the strips compared between refreshes
     switcher: PageSwitcher  # the current page, changed by the keyboard shortcuts
     background: str  # the screen's background colour
+    # Applies the edits of the configuration file between two refreshes; None: no watch.
+    reloader: ConfigReloader | None = None
+
+
+def build_dashboard(settings: config.Config, start: int) -> Dashboard:
+    """The dashboard for a configuration, starting on page `start` (counted from 0).
+
+    Used at start-up and by every reload, so that there is one way to build it. The
+    widgets are created from the configuration: their state (a running timer, the
+    headlines of a feed) starts again from scratch, which is the cost of a reload.
+    """
+    # Imported here, not at the top: the palette reads the colours from the
+    # configuration when it is imported, so it must come after config.load (see main).
+    from usb_dashboard import palette, widgets
+    return Dashboard(
+        pages=[[widgets.create(widget) for widget in page.widgets] for page in settings.pages],
+        # The bands depend only on the layout, so they are worked out once per page.
+        bands=[layout.bands(page.boxes()) for page in settings.pages],
+        switcher=PageSwitcher(len(settings.pages), start),
+        background=palette.BG,
+    )
 
 
 def render(widgets: list[Widget], background: str) -> Image.Image:
@@ -149,6 +176,67 @@ def hotkey_bindings(settings: config.Config,
     return bindings
 
 
+# The Windows message that ends a thread's message loop (see hotkey_listener.py).
+WM_QUIT = 0x0012
+
+
+def start_hotkeys(bindings: list[tuple[str, Callable[[], None]]]):
+    """Start the shortcut thread for these bindings; None when there are none.
+
+    Windows-only, hence imported here (see main). The thread ends with the program.
+    """
+    if not bindings:
+        return None
+    from usb_dashboard.hotkey_listener import HotkeyListener
+    listener = HotkeyListener(bindings)
+    listener.start()
+    return listener
+
+
+def stop_hotkeys(listener) -> None:
+    """End the shortcut thread, which releases its shortcuts with it.
+
+    The listener has no stop method: its thread sits in GetMessageW, which returns when
+    the thread receives WM_QUIT, and then unregisters the shortcuts. The join makes sure
+    they are free before a new listener registers them again (a shortcut still held by
+    the old thread would be refused).
+    """
+    if listener is None or not listener.is_alive():
+        return
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.PostThreadMessageW(listener.native_id, WM_QUIT, 0, 0)
+    listener.join(timeout=2.0)
+
+
+def restart_hotkeys(old, bindings: list[tuple[str, Callable[[], None]]]):
+    """Replace the shortcut thread: stop `old`, start one for `bindings` (or None)."""
+    stop_hotkeys(old)
+    return start_hotkeys(bindings)
+
+
+def pause(dashboard: Dashboard, seconds: float, reloader: ConfigReloader | None = None) -> bool:
+    """Sleep up to `seconds`, ending early on a page change or a reloaded configuration.
+
+    Returns True when the configuration was reloaded: the picture then has to be
+    compared in full at the next refresh. Without a reloader this is a plain wait,
+    ended only by a page change, as before reloading existed.
+    """
+    if reloader is None:
+        dashboard.switcher.wait(seconds)
+        return False
+    deadline = time.monotonic() + seconds
+    while True:
+        # Checked before sleeping: a file edited during the last refresh is applied now.
+        if reloader.poll():
+            return True
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return False
+        # Sleep only until the next look at the file, so that the check is not late.
+        if dashboard.switcher.wait(min(left, reloader.watch.seconds_until_due())):
+            return False
+
+
 def page_interval(widgets: list[Widget], default: float) -> float:
     """The time to wait before the next refresh of a page.
 
@@ -161,27 +249,21 @@ def page_interval(widgets: list[Widget], default: float) -> float:
     return min([default, *[seconds for seconds in requests if seconds is not None]])
 
 
-def start_history(settings: config.Config) -> history.Sampler | None:
-    """Start recording the figures the graphs need, if the configuration has a graph.
+def start_metrics(url: str | None, lan: bool = False,
+                  settings_path: Path | None = None,
+                  port: int | None = None) -> metrics_api.MetricsServer | None:
+    """Point the widgets at the metrics service: the one named by `url`, or one started here.
 
-    Returns the running sampler, or None when no graph is configured (nothing to
-    record, so no thread). The GPU is added when an NVIDIA driver is there.
+    Without a URL the service runs inside this process, on a free loopback port: the
+    usual setup, with nothing to start beside the daemon. Returns that embedded
+    server (to be kept alive), or None when an external service is used.
     """
-    # Every page counts: a graph on a hidden page still needs its past, and that is
-    # exactly why recording is done by a thread rather than by the widget.
-    if not any(widget.type == "graph" for page in settings.pages for widget in page.widgets):
+    if url:
+        metrics_client.configure(url, report=log)
         return None
-    sources = history.default_sources()
-    try:
-        # Imported here: it loads a Windows library, and only graphs need it.
-        from usb_dashboard.sensors import NvidiaGpu
-        gpu = NvidiaGpu()
-        sources["gpu"] = lambda: gpu.read()[0]
-    except OSError:
-        pass  # no NVIDIA card: a GPU graph will say it is collecting data, for ever
-    sampler = history.Sampler(sources)
-    sampler.start()
-    return sampler
+    server = metrics_api.start_embedded(lan=lan, settings_path=settings_path, port=port)
+    metrics_client.configure(server.url, report=log)
+    return server
 
 
 def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: int,
@@ -224,13 +306,100 @@ def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image, shown: 
     return image, index
 
 
+class ConfigReloader:
+    """Applies an edited configuration file to the running dashboard, without a restart.
+
+    The Dashboard object is kept, and so is the screen: run() goes on with the same
+    object, whose pages, bands, background and switcher are replaced here. The
+    screen's own settings (port, brightness, interval, --full) and the metrics
+    service's options are read once at start-up and are not reloaded.
+
+    Widgets are rebuilt, so their state (a running timer, the headlines of a feed)
+    restarts. The colours are changed with palette.apply, which rebinds the names
+    that the modules imported. The shortcut thread is replaced, since its bindings
+    are fixed when it registers them.
+    """
+
+    def __init__(self, watch: config_reload.ConfigWatch, dashboard: Dashboard, listener,
+                 popup=None) -> None:
+        """Watch the file of `watch`; `listener` is the shortcut thread now running (or None).
+
+        `popup` is the notice window (or None): an invalid file is shown there in red, until a
+        valid one is loaded.
+        """
+        self.watch = watch
+        self.dashboard = dashboard
+        self.listener = listener
+        self.popup = popup
+        # The notice currently shown, so that it is not redrawn at every check.
+        self.notice: str | None = None
+
+    def show_notice(self, text: str) -> None:
+        """Show the red notice with `text`, once (the window is redrawn only when the text changes)."""
+        if self.popup is not None and text != self.notice:
+            self.notice = text
+            self.popup.show(text)
+
+    def clear_notice(self) -> None:
+        """Remove the notice, if one is shown."""
+        if self.popup is not None and self.notice is not None:
+            self.notice = None
+            self.popup.hide()
+
+    def poll(self) -> bool:
+        """Look at the file if a check is due, and apply it if it changed.
+
+        Returns True when a new configuration was applied (the caller then redraws the
+        whole picture). A refused file is logged, once per distinct content, and the
+        dashboard keeps its previous configuration.
+        """
+        if not self.watch.due():
+            return False
+        outcome = config_reload.decide(self.watch, lambda: config.load(self.watch.path))
+        self.watch.remember(outcome.checksum)
+        if outcome.status == config_reload.REFUSED:
+            log(outcome.message)
+            self.show_notice(f"Configuration invalid: {outcome.message}")
+            return False
+        if outcome.status == config_reload.UNCHANGED:
+            return False
+        # A failure while building the new pages keeps the old ones: nothing has been
+        # assigned yet when build_dashboard raises (see apply).
+        try:
+            self.apply(outcome.config)
+        except Exception as error:  # noqa: BLE001  (any failure to build the new pages)
+            log(f"configuration not applied, keeping the previous one: "
+                f"{type(error).__name__}: {error}")
+            return False
+        log(outcome.message)
+        self.clear_notice()
+        return True
+
+    def apply(self, settings: config.Config) -> None:
+        """Make `settings` the configuration of the running dashboard."""
+        # The page on screen is kept when the new configuration still has it.
+        index = min(self.dashboard.switcher.index, len(settings.pages) - 1)
+        # Built first, so that an error in the new pages leaves everything as it was.
+        fresh = build_dashboard(settings, index)
+        # Imported here, as in build_dashboard: the palette is updated, not re-imported.
+        from usb_dashboard import palette
+        palette.apply(settings.colors)
+        self.dashboard.pages = fresh.pages
+        self.dashboard.bands = fresh.bands
+        self.dashboard.background = fresh.background
+        self.dashboard.switcher = fresh.switcher
+        # The old shortcut thread is stopped before the new one registers the same keys.
+        self.listener = restart_hotkeys(self.listener, hotkey_bindings(settings, fresh.switcher))
+
+
 def run(dashboard: Dashboard, args, on_connected: Callable[[], None] | None = None) -> None:
     """Open the screen and update it until an error occurs.
 
     `args` carries the command-line options (port, brightness...). It only returns
     by raising: an unplugged screen gives a SerialException. `on_connected` is called
     once the screen answers, so that the caller can tell a screen that never worked
-    from one that worked for hours and then went away.
+    from one that worked for hours and then went away. The dashboard's reloader, if
+    any, applies the edits of the configuration file between two refreshes.
     """
     port = args.port or find_port()
     screen = Screen(port)
@@ -246,16 +415,29 @@ def run(dashboard: Dashboard, args, on_connected: Callable[[], None] | None = No
         log(f"screen connected on {port}")
         if on_connected:
             on_connected()
+        updates = 0
         while True:
             started = time.monotonic()
             # --full: always send everything, as a workaround if partial updates
             # ever misbehave on a given screen.
-            previous, shown = refresh(screen, dashboard, previous, shown, args.full)
+            try:
+                previous, shown = refresh(screen, dashboard, previous, shown, args.full)
+            except (SerialException, OSError) as error:
+                # How far the link got: a failure right after the start points at the
+                # screen, one after many updates at a particular picture.
+                log(f"screen write failed after {updates} updates: {error}")
+                raise
+            updates += 1
             # Sleep for what is left of the interval, so that the period stays
             # constant whether sending took 50 ms or 2 s. The sleep ends early if
             # a shortcut changes the page, so the key press is answered at once.
             interval = page_interval(dashboard.pages[shown], args.interval)
-            dashboard.switcher.wait(max(0.0, interval - (time.monotonic() - started)))
+            if pause(dashboard, max(0.0, interval - (time.monotonic() - started)),
+                     dashboard.reloader):
+                # A new configuration may differ anywhere on the picture (the background
+                # colour is not in any widget's band), so the next refresh compares the
+                # whole height: -1 is a page that is never shown.
+                shown = -1
     finally:
         # Free the serial port even on an error: Windows would otherwise keep it
         # busy until the process exits, and the --wait loop could not reopen it.
@@ -313,16 +495,31 @@ def supervise(dashboard: Dashboard, args, alert: ConnectionAlert | None = None) 
         time.sleep(WAIT_SECONDS)
 
 
-def make_alert(args) -> ConnectionAlert | None:
-    """The desktop notice for a lost screen, or None if turned off (--no-popup)."""
+def make_popup(args):
+    """The desktop notice window (started), or None if turned off (--no-popup).
+
+    The same window shows the screen's connection problems and the pairing codes.
+    """
     if args.no_popup:
         return None
-    # Imported here: it loads tkinter, which a run with --no-popup or --preview does
-    # not need (and which may be missing on a minimal Python install).
+    # Imported here: the window is Windows-only, and a run with --no-popup or --preview
+    # does not need it.
     from usb_dashboard.popup import CornerPopup
     popup = CornerPopup()
     popup.start()
-    return ConnectionAlert(popup)
+    return popup
+
+
+def pairing_show(popup):
+    """The function that shows a pairing code: a blue notice, or the log without a window.
+
+    The connection alert is not this: it keeps the window's default red.
+    """
+    if popup is None:
+        return lambda text: log(f"pairing: {text}")
+    # Imported with the window (see make_popup): the colour is a constant of popup.py.
+    from usb_dashboard.popup import PAIRING_BACKGROUND
+    return lambda text: popup.show(text, PAIRING_BACKGROUND)
 
 
 def main() -> None:
@@ -348,8 +545,18 @@ def main() -> None:
                         help="page shown at start, or saved by --preview (default 1)")
     parser.add_argument("--log", metavar="FILE",
                         help="append messages and errors to this file (for start-up, with no console)")
-    parser.add_argument("--config", metavar="XML",
-                        help="configuration file (default: config.xml)")
+    parser.add_argument("--config", metavar="JSON",
+                        help="configuration file (default: config.json)")
+    parser.add_argument("--metrics-url", metavar="URL",
+                        help="read the figures from this metrics service (see "
+                             "python -m usb_dashboard.metrics_api); by default the "
+                             "service runs inside this program")
+    parser.add_argument("--metrics-port", type=int, metavar="PORT",
+                        help=f"port of the service that runs inside this program (default "
+                             f"{metrics_api.DEFAULT_PORT} with --lan, a free one otherwise)")
+    parser.add_argument("--lan", action="store_true",
+                        help="when the service runs inside this program, let phones and "
+                             "tablets reach it on the local network (phones pair with a code)")
     args = parser.parse_args()
 
     # Started at logon there is no console: pythonw has no stdout or stderr, so an
@@ -357,42 +564,51 @@ def main() -> None:
     # go to a file, line-buffered so that a crash is not lost in a buffer.
     if args.log:
         log = Path(args.log)
+        # A log more than a week old is removed first, so that the file does not grow for ever.
+        logfile.prune(log)
         log.parent.mkdir(parents=True, exist_ok=True)
         sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
         print(f"{datetime.now():%Y-%m-%d %H:%M:%S} dashboard starting")
 
+    # The file that is watched for changes: the one config.load reads. Its checksum is
+    # taken BEFORE the file is read, so that an edit made while loading is seen by the
+    # first check, rather than missed.
+    watched = Path(args.config) if args.config else config.default_path()
+    watch = config_reload.ConfigWatch(watched)
+    watch.remember(config_reload.checksum(watched))
     # Reading the configuration first: it decides which widgets exist and what the
-    # colours are, and a mistake in it is reported before anything else happens.
-    settings = config.load(args.config)
-    # Imported only now: the colours are read from the configuration on import.
-    from usb_dashboard.palette import BG
-    from usb_dashboard import widgets
+    # colours are, and a mistake in it is reported before anything else happens. A
+    # missing default file gives the defaults (config.load(None)), as before.
+    settings = config.load(watched if watched.exists() else args.config)
     if not 1 <= args.page <= len(settings.pages):
         raise SystemExit(f"--page must be between 1 and {len(settings.pages)}")
-    dashboard = Dashboard(
-        pages=[[widgets.create(widget) for widget in page.widgets] for page in settings.pages],
-        # The bands depend only on the layout, so they are worked out once per page.
-        bands=[layout.bands(page.boxes()) for page in settings.pages],
-        switcher=PageSwitcher(len(settings.pages), args.page - 1),
-        background=BG,
-    )
+    # Before the widgets exist: they ask the service for their figures from the start.
+    # The embedded server needs no reference kept: its thread holds it while it runs.
+    embedded = start_metrics(args.metrics_url, lan=args.lan, settings_path=args.config,
+                             port=args.metrics_port)
+    dashboard = build_dashboard(settings, args.page - 1)
     if args.preview:
         # No screen needed: draw once and save. Wait first, because rates (CPU,
         # network...) need two samples and the weather arrives from a thread.
         time.sleep(3)
-        render(dashboard.pages[args.page - 1], BG).save(args.preview)
+        render(dashboard.pages[args.page - 1], dashboard.background).save(args.preview)
         return
 
-    # Windows-only, hence imported here: the shortcuts are global, so they work
-    # whichever program has the focus. The thread ends with the program.
-    from usb_dashboard.hotkey_listener import HotkeyListener
-    start_history(settings)
-    bindings = hotkey_bindings(settings, dashboard.switcher)
-    if bindings:
-        HotkeyListener(bindings).start()
+    # The shortcuts are global, so they work whichever program has the focus. The thread
+    # ends with the program, or is replaced when the configuration is reloaded.
+    listener = start_hotkeys(hotkey_bindings(settings, dashboard.switcher))
 
+    popup = make_popup(args)
+    # A pairing code goes to the notice window (in blue), or to the log without one (--no-popup).
+    show = pairing_show(popup)
+    hide = popup.hide if popup is not None else (lambda: None)
+    if embedded is not None:
+        pairing_notice.watch(embedded.api.pairing, show, hide)
+
+    # The reloader is kept by the dashboard: run() checks the file between two refreshes.
+    dashboard.reloader = ConfigReloader(watch, dashboard, listener, popup=popup)
     try:
-        supervise(dashboard, args, make_alert(args))
+        supervise(dashboard, args, ConnectionAlert(popup) if popup is not None else None)
     except KeyboardInterrupt:
         pass  # Ctrl+C is the normal way to stop: no traceback
 

@@ -7,10 +7,30 @@ they change (headphones plugged in, for instance).
 
 from __future__ import annotations
 
+import threading
+
+from usb_dashboard import metrics_client
 from usb_dashboard.palette import CYAN, ERROR, MUTED, TEXT
 from usb_dashboard.drawing import bar, card, fit, get_font, maybe
 
 from .base import Widget
+
+
+# Windows' audio interfaces (COM) must be initialised in each thread that uses them. The
+# web API does it by chance, but the daemon's thread did not: its reads failed with "CoInitialize
+# has not been called", and the card showed "No device". Initialising once per thread is cheap,
+# and a second call on the same thread is harmless.
+_com = threading.local()
+
+
+def ensure_com() -> None:
+    """Initialise COM in the calling thread, once."""
+    if getattr(_com, "ready", False):
+        return
+    import comtypes
+
+    comtypes.CoInitialize()
+    _com.ready = True
 
 
 def audio_devices() -> list[tuple[str, str, float | None, bool]]:
@@ -18,6 +38,8 @@ def audio_devices() -> list[tuple[str, str, float | None, bool]]:
     # Imported here, not at the top: pycaw loads COM libraries, which is slow and
     # only useful when an audio widget is actually shown.
     from pycaw.pycaw import AudioUtilities
+
+    ensure_com()
 
     # One entry per direction. The getters ask Windows for the *default* device
     # of each, which is what applications use unless told otherwise.
@@ -53,8 +75,17 @@ class Audio(Widget):
         self.devices: list = []
 
     def update(self) -> None:
-        """Ask Windows for the default devices, their volume and mute state."""
-        self.devices = audio_devices()
+        """Ask the metrics service for the default devices, their volume and mute state.
+
+        The service reads Windows once for every screen and web page, as it does for the
+        processor and the memory. Without its answer, both lines say "No device".
+        """
+        figures = (metrics_client.default().metrics() or {}).get("audio") or []
+        self.devices = [(item["kind"], item["name"], item["volume"], item["muted"])
+                        for item in figures]
+        if not self.devices:
+            self.devices = [("OUTPUT", "No device", None, False),
+                            ("INPUT", "No device", None, False)]
 
     def draw(self, draw) -> None:
         """Draw one line per enabled device."""

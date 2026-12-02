@@ -4,8 +4,8 @@ PC dashboard for a 3.5" USB screen (Turing Smart Screen, USB ID 1A86:5722).
 Windows only.
 
     pip install -r requirements.txt
-    python -m usb_dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --help
-    python -m usb_dashboard.editor    # graphical editor of the configuration
+    python -m usb_dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --metrics-url URL, --help
+    python -m usb_dashboard.metrics_api   # optional: the figures over a REST API (see "Metrics API")
 
 ## Widgets
 
@@ -22,7 +22,7 @@ time zones, the weather of two cities, two drives...).
 | `gpu` | usage, frequency, temperature, fan speed, FPS | which lines |
 | `ram` | memory used | |
 | `disk` | usage of a drive, read/write rates | drive letter |
-| `network` | download and upload rates | |
+| `network` | download and upload rates, and the computer's address on the local network | |
 | `audio` | default output and input devices | output, input |
 | `graph` | a curve of the last minutes of CPU, GPU, RAM or network traffic | value, minutes (1-60) |
 | `processes` | the programs using the most CPU or memory | sort by, rows (1-5) |
@@ -41,10 +41,9 @@ Details worth knowing:
   `python -m usb_dashboard.sensors` lists every reading the machine offers, to
   find out why a figure is missing (the CPU temperature needs MSI Afterburner to
   be running, for instance).
-- **History graph**: the figures are recorded all the time by a background thread
-  (one value every 5 seconds, the last hour is kept), so the curve has no holes when
-  its page is not on screen. The thread only runs if the configuration has a graph.
-  The GPU needs an NVIDIA driver.
+- **History graph**: the figures are recorded all the time by the metrics service
+  (one value every 2 seconds, the last hour is kept), so the curve has no holes when
+  its page is not on screen. The GPU needs an NVIDIA driver.
 - **Top processes**: programs are grouped by name (a browser's dozens of processes are
   one line); the CPU share is of the whole machine, like Task Manager.
 - **Timer**: driven by global shortcuts, set in the editor's Shortcuts tab (empty by
@@ -74,7 +73,76 @@ only, through `RegisterHotKey`, no administrator rights needed). A shortcut is
 modifiers and a key joined by `+`, such as `ctrl+alt+right` or `alt+shift+f9`
 (modifiers `ctrl`, `alt`, `shift`, `win`; at least one is required). If another
 program already uses a combination, the daemon says so on startup and skips it.
-Only the page on screen reads its sensors; the others sleep.
+Only the page on screen is refreshed; the figures themselves are sampled by the
+metrics service, whichever page is shown.
+
+## REST API
+
+The figures, the internet data (news, weather, forecasts) and the settings are served
+as JSON by one API (`usb_dashboard/metrics_api.py`). The dashboard and the browser
+interface are both clients of it:
+
+- **By default** the API runs inside the daemon, on a free port of `127.0.0.1`: nothing
+  to start beside it, and the start-up task works as before.
+- **Shared**: `python -m usb_dashboard.metrics_api` (port 9000 by default, `--port`, `--host`),
+  then `python -m usb_dashboard.daemon --metrics-url http://127.0.0.1:9000`.
+
+| Endpoint | Answers |
+|---|---|
+| `/health` | `{"status": "ok"}` |
+| `/system` | the facts that do not change: `cpu_name`, `cpu_threads`, `cpu_base_mhz`, `gpu_name`, `ram_speed` |
+| `/metrics` | the latest snapshot: `cpu`, `gpu`, `ram`, `network`, `disk_io`, `processes` |
+| `/history?metric=cpu&seconds=600` | recorded values, oldest first (`cpu`, `gpu`, `ram`, `net_down`, `net_up`) |
+| `/disk?drive=C:` | percent used of a drive (`null` if Windows cannot read it) |
+| `/feeds?url=https://…` | title and headlines of a news feed (kept five minutes) |
+| `/weather?latitude=&longitude=` or `?city=` | current weather of a place (kept ten minutes) |
+| `/forecast?kind=hourly` or `daily`, and a place | the forecast (kept ten minutes) |
+| `GET /settings`, `PUT /settings` | the whole configuration document (see "Configuration") |
+
+Errors are JSON too: 400 for a bad value, 401 without a paired session, 404 for an unknown
+path or city, 502 when an internet source does not answer, 503 before the first sample.
+Example: `curl http://127.0.0.1:9000/metrics`.
+
+**Access.** This computer is trusted: the figures, the internet data and the settings need
+nothing. Any other device must pair once. From its page it asks for a code; a notice then
+appears on the computer's desktop, with a six-digit code valid for two minutes (only one
+request waits at a time). The device types the code and receives a session, kept in a
+cookie for 30 days. The sessions are listed and removed on the computer's Settings page.
+Nothing sensitive is written in clear: a session is stored as a hash, in `api_sessions.json`
+at the root of the project (ignored by git).
+
+**The local network.** `--lan` (on the API or on the daemon) makes the API reachable from
+phones and tablets, on the default port 9000 (`--port` or `--metrics-port` to choose another).
+Then every endpoint except `/health` and the pairing needs a paired session, because the
+figures include the process list. Without the daemon (the standalone API), the codes are
+printed in the console instead of the notice.
+
+The audio widget is not part of the API: it reads Windows' sound devices itself.
+
+## Web interface
+
+The interface is a page served by the API, at the same address (for example
+`http://192.168.1.20:9000/` with `--lan`). It shows the displays on a grid that is moved
+and resized with the mouse or the finger, and it is saved in the configuration.
+
+- **Displays**: a metric (processor, graphics card, memory, drive space, network, disks)
+  as a percentage, a progress bar, a graph of the last minutes, a drive, or its rates; a
+  news feed; the current weather of a place; a forecast by hours or days.
+- **Layouts**: one for the computer and one for the tablet. A phone shows the displays
+  stacked in their order, without moving them.
+- **Settings**: the paired devices (listed and removable), the news feeds (name and `https://`
+  address) and the places (a city name, or coordinates).
+
+The page is built from `web/` (React, Vite, react-grid-layout, uPlot) into
+`usb_dashboard/web_ui/`, which is committed, so the dashboard needs no Node.js. To change
+the interface, install Node.js, then:
+
+```powershell
+cd web
+npm install
+npm test
+npm run build
+```
 
 ## Reliability
 
@@ -90,6 +158,10 @@ The daemon is meant to run for weeks and never gives up by itself:
   programs, and disappears as soon as the screen answers again. `--no-popup` turns it off.
 - **A widget fails** (a sensor that raises, a library that misbehaves): its area stays
   empty, the other widgets keep working, and the error is logged once.
+- **The metrics service does not answer** (a `--metrics-url` that is down, for
+  instance): the figures show dashes, and `metrics service unreachable` is logged once,
+  with `metrics service reachable` when it is back. A failing sample is logged once too,
+  and sampling goes on.
 - **A bug elsewhere**: the traceback is logged and the daemon restarts its connection.
 
 Only Ctrl+C stops it, or a configuration error at start-up. Run it with `--log
@@ -130,63 +202,80 @@ Windows.
 
 ## Configuration
 
-There are two configuration files next to each other, and the program uses the
+The configuration is one JSON file. Two files can exist, and the program uses the
 first one that exists:
 
-1. `config.local.xml`: your own settings (your city, time zone, layout...). It is
-   ignored by git, so it is never published. Create it by copying `config.xml`, or
-   just save from the editor after creating an empty one.
-2. `config.xml`: the shared settings, committed with the code (neutral: UTC, London).
+1. `config.local.json`: your own settings (your city, time zone, layout...). It is
+   ignored by git, so it is never published.
+2. `config.json`: the shared settings, committed with the code (neutral: UTC, London).
 
-`--config other.xml` names a file explicitly and wins over both. The daemon, the
+`--config other.json` names a file explicitly and wins over both. The daemon, the
 editor and the start-up task all follow the same rule.
 
-Everything is in the file (`config.xml` or your local one): the
-`<pages>` (each with its `<widget id="..." type="..." x=".." y="..">` and their
-`<option>`s), the `<hotkeys>` and the `<colors>`. Everything is optional, and a missing file gives the default
-widgets. Files of the previous formats (a top-level `<widgets>`, or `<city>`,
-`<timezone>`, `<fields>`, `<layout>`) are still read, as a single page.
+Files of the previous format (`config.xml`, `config.local.xml`) are still read while
+no JSON file is beside them. Convert them once, then the JSON file takes over and the
+XML is ignored:
 
-`python -m usb_dashboard.editor` edits it without touching the XML:
+    python -m usb_dashboard.config migrate                 # config.local.xml, else config.xml
+    python -m usb_dashboard.config migrate config.xml      # or a named file
 
-- **The bar above the tabs**: choose the page to edit, name it, add a page or delete
-  it. The other tabs then show that page.
+The conversion never overwrites a JSON file, and keeps the XML as a backup.
+
+Everything is in the file: the `pages` (each with its `widgets`, a position and
+`options`), the `hotkeys` and the `colors`. Everything is optional, and a missing file
+gives the default widgets. The format is documented in `usb_dashboard/config.py`.
+
+The USB screen's pages are edited in the browser, on the page's **USB screen** tab
+(see "Web interface"), so the JSON never has to be touched by hand:
+
+- **The bar above the tabs**: choose the page to edit, name it, add a page, delete it
+  or move it up and down. The other tabs then show that page.
 - **Widgets**: the list of widgets of the page, to add (choose a kind) or remove,
   and the options of the selected one.
-- **Layout**: move the widgets by drag and drop. The others stay put while
-  you drag; dashed outlines show what dropping would do, and it happens on
-  release. With "Magnet" on, the widgets in the way move aside, and dropping a
-  widget on one of the same size swaps them; if there is no room, it goes back
-  where it was. "Snap to edges" sticks edges within 4 px (blue lines; hold Ctrl to
-  place freely). Arrow keys move by one pixel.
-- **Colours**: a colour picker for each colour.
+- **Layout**: move the widgets by drag and drop on a model of the screen. With
+  "Magnet" on, the widgets in the way move aside, and dropping a widget on one of the
+  same size swaps them; if there is no room, it goes back where it was. "Snap to
+  edges" sticks edges within 4 px (hold Ctrl to place freely). Arrow keys move by one
+  pixel.
+- **Colours**: the palette, one colour per line, as `#rrggbb`.
 - **Shortcuts**: all the keyboard shortcuts, in two groups. Pages: next, previous
   and one per page to jump straight to it. Timer: start/pause, pause, resume, reset,
   more and fewer minutes. Conflicts and invalid shortcuts are refused when saving.
 
-Restart the daemon afterwards. Saving from the editor drops the file's comments.
+Restart the daemon afterwards.
 
 ## Files
 
 ```
-config.xml              the configuration (widgets, colours)
+config.json             the configuration (widgets, colours)
 usb_dashboard/          the application (run it with python -m usb_dashboard.<module>)
     daemon.py           entry point: refresh loop, reconnection (--wait)
     usb_screen.py       screen interface (serial protocol, image sending)
-    widgets/            what is shown: one module per kind of widget
-    editor/             graphical editor (app, layout_editor, colorpicker)
+    widgets/            what is shown: one module per kind of widget (they ask the API)
     catalog.py          the kinds of widgets, their sizes and options
-    config.py           reads, validates and writes config.xml
+    config.py           reads, validates and writes config.json (migrates config.xml)
     layout.py           rectangles, overlap checks, pushing, free room
     autostart.py        start-up task: install, status, uninstall
     pages.py            the current page, changeable from any thread
     hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
     hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
     connection_alert.py when to warn that the screen was lost (shown until it is back)
-    popup.py            the notice window in the top-right corner of the desktop (tkinter)
+    popup.py            the notice window in the top-right corner of the desktop (Windows API)
+    metrics.py          the collector: samples every figure, computes the rates and the rankings
+    metrics_api.py      the REST API of the figures (python -m usb_dashboard.metrics_api)
+    metrics_client.py   what the widgets use to read the API (short timeout and cache)
+    sources.py          the internet data of the API (feeds, weather, forecasts), cached
+    feeds.py            RSS and Atom reading, with the checks shared by the API and the widget
+    auth.py             pairing codes and sessions (api_sessions.json)
+    pairing_notice.py  the notice that shows a pairing code on the computer
+    web_settings.py     the browser's part of the configuration, checked for the file and the API
+    web_files.py        the files of the browser interface, never outside their folder
+    history.py          recorded values for the graphs, and the rate arithmetic
     sensors.py          Windows readers (performance counters, NVML, Afterburner, RTSS)
     drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
     palette.py          colours
+web/                    the browser interface's sources (React, Vite): npm test, npm run build
+usb_dashboard/web_ui/   the built interface, served by the API (committed)
 tests/                  unit tests (python -m unittest discover -s tests -t .)
                         (test_popup_functional.py opens the real notice window: it runs
                         only with USB_DASHBOARD_GUI_TESTS=1, on a Windows desktop)
@@ -194,8 +283,8 @@ tools/                  rule checks, UML generator, usb_dashboard.ps1 (control t
 docs/uml/               generated UML diagrams (Mermaid)
 ```
 
-A widget has a `type`, an `update()` that reads its data and a `draw()` in its
-own image, with (0, 0) at its corner. To add a kind, create a `Widget` subclass
+A widget has a `type`, an `update()` that asks the metrics client for its data (never
+the hardware directly) and a `draw()` in its own image, with (0, 0) at its corner. To add a kind, create a `Widget` subclass
 in `usb_dashboard/widgets/`, list it in `widgets/__init__.py` and describe it
 (size, options) in `catalog.py`.
 

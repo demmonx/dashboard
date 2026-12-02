@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "colors": {
+    "bg": "#0a0e11",
+    "card": "#18232a",
+    "line": "#2c3d47",
+    "text": "#e6eef2",
+    "muted": "#8fa3af",
+    "accent": "#ff6b1a",
+    "cyan": "#6fd6e8",
+    "success": "#7fd69a",
+    "warning": "#f2c14e",
+    "error": "#ff7b72"
+  },
+  "hotkeys": {
+    "next_page": "ctrl+alt+right",
+    "previous_page": "ctrl+alt+left",
+    "timer_toggle": "",
+    "timer_pause": "",
+    "timer_resume": "",
+    "timer_reset": "",
+    "timer_more_minutes": "",
+    "timer_fewer_minutes": ""
+  },
+  "pages": [
+    {
+      "name": "Main",
+      "hotkey": "",
+      "widgets": [
+        {
+          "id": "clock",
+          "type": "clock",
+          "x": 0,
+          "y": 0,
+          "options": {
+            "timezone": "UTC",
+            "show_date": true
+          }
+        },
+        {
+          "id": "weather",
+          "type": "weather",
+          "x": 240,
+          "y": 0,
+          "options": {
+            "city": "London",
+            "latitude": "51.5074",
+            "longitude": "-0.1278",
+            "show_details": true
+          }
+        },
+        {
+          "id": "cpu",
+          "type": "cpu",
+          "x": 5,
+          "y": 52,
+          "options": {
+            "show_frequency": true,
+            "show_temperature": true,
+            "show_threads": true
+          }
+        },
+        {
+          "id": "gpu",
+          "type": "gpu",
+          "x": 243,
+          "y": 52,
+          "options": {
+            "show_frequency": true,
+            "show_temperature": true,
+            "show_fan": true,
+            "show_fps": true
+          }
+        },
+        {
+          "id": "ram",
+          "type": "ram",
+          "x": 5,
+          "y": 153,
+          "options": {}
+        },
+        {
+          "id": "disk",
+          "type": "disk",
+          "x": 243,
+          "y": 153,
+          "options": {
+            "drive": "C:"
+          }
+        },
+        {
+          "id": "network",
+          "type": "network",
+          "x": 5,
+          "y": 210,
+          "options": {}
+        },
+        {
+          "id": "audio",
+          "type": "audio",
+          "x": 5,
+          "y": 249,
+          "options": {
+            "show_output": true,
+            "show_input": true
+          }
+        }
+      ]
+    }
+  ]
+}

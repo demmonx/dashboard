@@ -3,3 +3,6 @@ __pycache__/
 .idea/
 .claude/
 config.local.xml
+config.local.json
+api_sessions.json
+web/node_modules/

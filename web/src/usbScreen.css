@@ -1,0 +1,407 @@
+/* The browser editor of the USB screen's pages. Every class starts with "usb-". The colours
+   are the theme variables of styles.css (dark and light), so the view follows the theme.
+   Mobile first: the three columns (pages, preview, options) stack on a narrow screen. */
+
+.usb-view {
+  display: grid;
+  gap: 12px;
+  color: var(--text);
+}
+
+.usb-columns {
+  display: grid;
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .usb-columns {
+    grid-template-columns: 180px minmax(0, 1fr) 260px;
+    align-items: start;
+  }
+}
+
+.usb-view h2 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+
+.usb-view h3 {
+  font-size: 0.95rem;
+  margin: 12px 0 6px;
+  color: var(--muted);
+}
+
+.usb-pages,
+.usb-panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.usb-page-list,
+.usb-widget-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.usb-page-button,
+.usb-widget-button {
+  width: 100%;
+  text-align: left;
+}
+
+.usb-page-button.active,
+.usb-widget-button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.usb-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.usb-stack {
+  display: grid;
+  gap: 6px;
+}
+
+.usb-stack label,
+.usb-field {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.usb-stack input,
+.usb-field input,
+.usb-field select,
+.usb-row select {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.usb-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+.usb-options {
+  display: grid;
+  gap: 10px;
+}
+
+.usb-problem {
+  color: var(--error);
+  font-size: 0.85rem;
+}
+
+/* The preview keeps the screen's proportions (480 by 320) at any width. Each widget is a
+   box placed in percentages of the screen, so the preview scales with its column. */
+.usb-preview-column {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.usb-screen {
+  position: relative;
+  width: 100%;
+  max-width: 720px;
+  background: var(--usb-bg, #000);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.usb-box {
+  position: absolute;
+  margin: 0;
+  padding: 2px 4px;
+  border: 1px dashed var(--usb-cyan, var(--cyan));
+  border-radius: 2px;
+  background: var(--usb-card, rgba(111, 214, 232, 0.12));
+  color: var(--usb-cyan, var(--cyan));
+  font-size: 0.7rem;
+  text-align: left;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.usb-box:active {
+  cursor: grabbing;
+}
+
+.usb-box.selected {
+  border: 2px solid var(--usb-accent, var(--accent));
+  background: rgba(255, 107, 26, 0.18);
+  color: var(--usb-accent, var(--accent));
+}
+
+.usb-hint,
+.usb-empty {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.usb-message {
+  color: var(--success);
+  margin: 0;
+}
+
+.usb-message.usb-error {
+  color: var(--error);
+}
+
+.usb-errors {
+  background: var(--card);
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--error);
+}
+
+.usb-errors p {
+  margin: 0 0 4px;
+}
+
+.usb-errors ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.9rem;
+}
+
+.usb-savebar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+/* The snapping guides, drawn over the preview while a widget is dragged. */
+.usb-guide {
+  position: absolute;
+  background: var(--cyan);
+  pointer-events: none;
+}
+
+.usb-guide-x {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.usb-guide-y {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.usb-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+/* The Colours and Shortcuts sections sit side by side on a wide screen. */
+.usb-sections {
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .usb-columns.usb-sections {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.usb-shortcut-group h3 {
+  margin-top: 6px;
+}
+
+.usb-shortcut {
+  margin-bottom: 4px;
+}
+
+/* One colour of the Configuration view: its label, the native colour input and the code. */
+.usb-colour-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px 96px;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.9rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.usb-colour-row input[type="color"] {
+  width: 44px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: none;
+}
+
+.usb-colour-row input[type="text"] {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  color: var(--text);
+  font-family: monospace;
+  min-width: 0;
+}
+
+/* The USB screen view: a left column with the two sub-menus (Pages, Shortcuts) and the
+   content on the right, which takes the whole width. Scoped to .usb-layout, because the Theme
+   view shares the .usb-view and .usb-columns classes. Mobile first: the sub-menus become a
+   row of tabs above the content. */
+.usb-layout {
+  display: grid;
+  gap: 12px;
+}
+
+.usb-submenu {
+  display: flex;
+  gap: 6px;
+}
+
+.usb-submenu .tab {
+  flex: 1 1 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.usb-submenu .tab svg {
+  flex: none;
+}
+
+.usb-content {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  min-width: 0;
+}
+
+/* The pages' three columns (pages, preview, widgets) need room: they sit side by side only
+   on a wide window, after the sub-menu column has taken its place. */
+.usb-layout .usb-layout-pages {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 1100px) {
+  .usb-layout .usb-layout-pages {
+    grid-template-columns: 180px minmax(0, 1fr) 260px;
+  }
+}
+
+@media (min-width: 600px) {
+  /* The sub-menu column on the left, a vertical line, then the content on the right. */
+  .usb-layout {
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 0 28px;
+    align-items: start;
+  }
+
+  .usb-submenu {
+    position: sticky;
+    top: 12px;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .usb-submenu .tab {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .usb-content {
+    border-left: 1px solid var(--line);
+    padding-left: 28px;
+  }
+}
+
+/* The labels of the narrow forms sit beside their fields (as the Web displays form does):
+   the label on the left, the control on the right. A problem takes the whole row. */
+.usb-field-label {
+  color: var(--muted);
+}
+
+.usb-options .usb-field {
+  grid-template-columns: 96px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+
+.usb-shortcuts .usb-field {
+  grid-template-columns: 220px minmax(0, 300px);
+  align-items: center;
+  column-gap: 8px;
+  justify-content: start;
+}
+
+.usb-field > .usb-problem {
+  grid-column: 1 / -1;
+}
+
+/* The Theme view: one panel across the whole width, with the colour rows as wide lines and the
+   round swatch of each colour at its normal size (the general button rule would stretch it). */
+.usb-theme > .usb-columns {
+  grid-template-columns: minmax(0, 1fr);
+}
+.usb-theme .usb-panel {
+  width: 100%;
+  box-sizing: border-box;
+}
+.usb-theme .usb-colour-row {
+  grid-template-columns: minmax(0, 1fr) 32px 120px;
+  max-width: 760px;
+}
+.usb-theme .colour-swatch {
+  min-height: 0;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+}
+/* The reset of the colours asks first. */
+.usb-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--error);
+  border-radius: 8px;
+  max-width: 760px;
+}
+.usb-confirm p {
+  margin: 0;
+}
+.usb-confirm .danger {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--error);
+  color: #111;
+  cursor: pointer;
+}

@@ -1,0 +1,37 @@
+/* The half-circle gauge: an SVG that scales with its card. Colours come from the theme
+   variables of styles.css, so the gauge follows the light and dark themes. */
+
+.gauge {
+  width: 100%;
+  max-width: 150px;
+  margin: 0 auto;
+}
+
+.gauge svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.gauge-track {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 14;
+  stroke-linecap: butt;
+}
+
+.gauge-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 14;
+  stroke-linecap: butt;
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+.gauge-value {
+  fill: var(--cyan);
+  font-size: 30px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

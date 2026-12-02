@@ -4,8 +4,6 @@ source = .
 omit =
     # The tests themselves.
     tests/*
-    # Graphical editor: needs a display and a user.
-    usb_dashboard/editor/*
     # Windows hardware readers: need the real hardware.
     usb_dashboard/sensors.py
     # Global keyboard shortcuts: need Windows and a message queue.

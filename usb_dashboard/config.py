@@ -1,36 +1,31 @@
-"""Dashboard settings, stored in an XML file (config.xml by default).
+"""Dashboard settings, stored in one JSON file (config.json by default).
 
-    <dashboard>
-      <pages>
-        <page name="Main" hotkey="ctrl+alt+1">
-          <widget id="clock" type="clock" x="0" y="0">
-            <option name="timezone">Europe/London</option>
-            <option name="show_date">true</option>
-          </widget>
-          <widget id="paris_weather" type="weather" x="240" y="0">...</widget>
-        </page>
-        <page name="Games">...</page>
-      </pages>
-      <hotkeys>
-        <hotkey action="next_page">ctrl+alt+right</hotkey>
-        <hotkey action="previous_page">ctrl+alt+left</hotkey>
-      </hotkeys>
-      <colors>
-        <color name="accent">#ff6b1a</color>
-      </colors>
-    </dashboard>
+    {
+      "version": 1,
+      "colors": {"accent": "#ff6b1a"},
+      "hotkeys": {"next_page": "ctrl+alt+right", "previous_page": "ctrl+alt+left"},
+      "pages": [
+        {"name": "Main", "hotkey": "ctrl+alt+1", "widgets": [
+          {"id": "clock", "type": "clock", "x": 0, "y": 0,
+           "options": {"timezone": "Europe/London", "show_date": true}}
+        ]},
+        {"name": "Games", "hotkey": "", "widgets": []}
+      ]
+    }
 
 The dashboard has one or more pages, each a full screen of widgets, shown one at a
 time. Keyboard shortcuts (global: they work whatever program has the focus) go to
-the next or previous page, or straight to a page (its `hotkey` attribute).
+the next or previous page, or straight to a page (its `hotkey` field).
 
-Each widget is an instance of a kind (see catalog.py), with an id of your
-choice (unique within its page), a position and values for the options of its kind. Add or remove
-`<widget>` elements to change what the dashboard shows; the same kind can be
-used several times. Everything is optional: a missing option keeps its default
-value, and a missing file (or a file without `<widgets>`) gives the default
-widgets. Files in the previous format (`<city>`, `<timezone>`, `<fields>`,
-`<layout>`) are still read.
+Each widget is an instance of a kind (see catalog.py), with an id of your choice
+(unique within its page), a position and values for the options of its kind. Add or
+remove widgets to change what the dashboard shows; the same kind can be used several
+times. Everything is optional: a missing option keeps its default value.
+
+One file is read at run time. The XML files of the previous format (config.xml and
+config.local.xml) are still read when no JSON file is beside them, and
+`python -m usb_dashboard.config migrate` converts them once: the JSON file then
+takes over and the XML is ignored. Saving always writes JSON.
 
 load() must be called before the palette module is imported, since colours are
 read once, at import. Otherwise the default file is loaded on first use.
@@ -38,8 +33,9 @@ read once, at import. Otherwise the default file is loaded on first use.
 Structure of this module:
 
 1. the data classes (WidgetConfig, Config) and their validation (Config.check);
-2. load() and save(), the entry points;
-3. the XML reading helpers, then the reader of the previous file format.
+2. load(), save() and migrate(), the entry points;
+3. the JSON reader and writer;
+4. the XML reader of the previous format.
 
 Validation is separate from parsing on purpose: the graphical editor builds a
 Config from its form and calls the same check() before writing, so a file that
@@ -48,7 +44,10 @@ the editor saves is always a file that load() accepts.
 
 from __future__ import annotations
 
+import argparse
+import json
 import re
+import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -59,25 +58,38 @@ from PIL import ImageColor
 from usb_dashboard import catalog
 from usb_dashboard import hotkeys
 from usb_dashboard import layout
-from usb_dashboard import web
+from usb_dashboard import web, web_settings
 
-# config.xml sits at the root of the project, next to the package, so that it is
-# easy to find and edit. It is the shared configuration, committed with the code:
-# neutral settings that suit anybody (UTC, London...).
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.xml"
-# config.local.xml, next to it, is the owner's own configuration (their city, time
+# config.json sits at the root of the project, next to the package. It is the shared
+# configuration, committed with the code: neutral settings that suit anybody (UTC,
+# London...).
+DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.json"
+# config.local.json, next to it, is the owner's own configuration (their city, time
 # zone, layout...). It is ignored by git, so private settings are never published,
-# and it takes precedence over config.xml whenever it exists.
-LOCAL_PATH = DEFAULT_PATH.with_name("config.local.xml")
+# and it takes precedence over config.json whenever it exists.
+LOCAL_PATH = DEFAULT_PATH.with_name("config.local.json")
+# The XML files of the previous format: read when no JSON file is beside them, and
+# converted by migrate().
+LEGACY_DEFAULT_PATH = DEFAULT_PATH.with_suffix(".xml")
+LEGACY_LOCAL_PATH = LOCAL_PATH.with_suffix(".xml")
+# The version of the JSON format, written in every file. A file of another version is
+# refused rather than misread.
+FORMAT_VERSION = 1
 
 
 def default_path() -> Path:
-    """The configuration file used when none is named: the local one if there is one.
+    """The configuration file used when none is named: the first one that exists.
 
-    The daemon, the editor and the start-up task all go through this, so they always
-    agree on which file is the real one. A path given with --config always wins.
+    The owner's file comes before the shared one, and a JSON file before the XML file
+    of the same level. The daemon, the editor and the start-up task all go through
+    this, so they always agree on which file is the real one. A path given with
+    --config always wins. Without any file, the shared JSON path is returned, which
+    is where the defaults would be saved.
     """
-    return LOCAL_PATH if LOCAL_PATH.exists() else DEFAULT_PATH
+    for candidate in (LOCAL_PATH, LEGACY_LOCAL_PATH, DEFAULT_PATH, LEGACY_DEFAULT_PATH):
+        if candidate.exists():
+            return candidate
+    return DEFAULT_PATH
 
 # The palette. The keys are the colour names allowed in the file and in the
 # editor; the values are used when a colour is not set.
@@ -219,6 +231,8 @@ class Config:
     pages: list[Page] = field(default_factory=default_pages)
     # Action name (a key of HOTKEY_ACTIONS) -> shortcut text; empty means none.
     hotkeys: dict[str, str] = field(default_factory=lambda: dict(HOTKEY_ACTIONS))
+    # The browser's part: displays, feeds, places and layouts (see web_settings.py).
+    web: dict = field(default_factory=web_settings.copy_default)
 
     def check(self) -> None:
         """Raise ValueError if the pages or the shortcuts are invalid."""
@@ -239,6 +253,8 @@ class Config:
                                  else str(error)) from None
         # Shortcuts last: they refer to pages by name, which are valid by now.
         self._check_hotkeys()
+        # The browser's section is checked by the same function that accepts it from the API.
+        web_settings.check(self.web)
 
     def _check_hotkeys(self) -> None:
         """Raise ValueError for an invalid shortcut, or one used for two things."""
@@ -271,10 +287,11 @@ def current() -> Config:
 def load(path: str | Path | None, validate: bool = True) -> Config:
     """Read the configuration file and make it the current one.
 
-    A missing default file gives the default settings; a missing file given
-    explicitly is an error. With validate=False the file is only read, not checked
-    (overlapping widgets, shortcuts used twice...) and not made the current
-    configuration: the editor uses it to open a file that needs fixing.
+    A file with the .xml suffix is read in the previous format, any other as JSON. A
+    missing default file gives the default settings; a missing file given explicitly
+    is an error. With validate=False the file is only read, not checked (overlapping
+    widgets, shortcuts used twice...) and not made the current configuration: the
+    editor uses it to open a file that needs fixing.
     """
     global _current
     # Start from the defaults: whatever the file does not say keeps its default.
@@ -282,7 +299,10 @@ def load(path: str | Path | None, validate: bool = True) -> Config:
     file = Path(path) if path else default_path()
     if file.exists():
         try:
-            _apply(config, ET.parse(file).getroot())
+            if file.suffix == ".xml":
+                _apply(config, ET.parse(file).getroot())
+            else:
+                _apply_json(config, _read_json(file))
             if validate:
                 config.check()
         except ET.ParseError as error:
@@ -300,37 +320,207 @@ def load(path: str | Path | None, validate: bool = True) -> Config:
 
 
 def save(config: Config, path: str | Path | None = None) -> None:
-    """Write the configuration to an XML file (the default one without a path).
+    """Write the configuration as JSON, to the default file without a path.
 
-    Comments in an existing file are not kept.
+    A path with the .xml suffix is not written in XML any more: the JSON file beside
+    it is written instead, so that a single format is ever on disk. Comments in an
+    existing file are not kept.
     """
-    # Build the document as a tree, then let ElementTree write it: escaping of
-    # special characters (a city called "A&B") is then not our concern.
-    root = ET.Element("dashboard")
-    root.append(ET.Comment(" Configuration of the dashboard. Everything is optional. "))
-    pages = ET.SubElement(root, "pages")
-    for page in config.pages:
-        page_element = ET.SubElement(pages, "page", name=page.name)
-        if page.hotkey:
-            page_element.set("hotkey", page.hotkey)
-        for widget in page.widgets:
-            element = ET.SubElement(page_element, "widget", id=widget.id, type=widget.type,
-                                    x=str(widget.x), y=str(widget.y))
-            # Write every option, even the default ones: the file then documents what
-            # can be set, and changing a default later will not alter saved files.
-            for option in catalog.TYPES[widget.type].options:
-                value = widget.options[option.name]
-                ET.SubElement(element, "option", name=option.name).text = (
-                    ("true" if value else "false") if option.kind == "bool" else str(value))
-    shortcuts = ET.SubElement(root, "hotkeys")
-    for action in HOTKEY_ACTIONS:
-        ET.SubElement(shortcuts, "hotkey", action=action).text = config.hotkeys.get(action, "")
-    colors = ET.SubElement(root, "colors")
-    for name in DEFAULT_COLORS:
-        ET.SubElement(colors, "color", name=name).text = config.colors[name]
-    ET.indent(root)  # readable file, one element per line
-    ET.ElementTree(root).write(Path(path) if path else default_path(),
-                               encoding="UTF-8", xml_declaration=True)
+    target = Path(path) if path else default_path()
+    if target.suffix == ".xml":
+        target = target.with_suffix(".json")
+    target.write_text(json.dumps(_to_json(config), indent=2, ensure_ascii=False) + "\n",
+                      encoding="utf-8")
+
+
+def migrate(path: str | Path | None = None) -> Path:
+    """Convert a previous XML configuration to the JSON file beside it; return that file.
+
+    Without a path, the owner's XML file is converted, else the shared one. The source
+    is checked before anything is written, and an existing JSON file is never
+    overwritten: converting twice must not lose changes made since.
+    """
+    if path:
+        source = Path(path)
+    else:
+        source = next((candidate for candidate in (LEGACY_LOCAL_PATH, LEGACY_DEFAULT_PATH)
+                       if candidate.exists()), None)
+        if source is None:
+            raise ConfigError("no previous XML configuration to convert")
+    target = source.with_suffix(".json")
+    if target.exists():
+        raise ConfigError(f"{target} already exists: nothing was converted")
+    config = load(source, validate=False)
+    try:
+        config.check()
+    except ValueError as error:
+        raise ConfigError(f"{source}: {error}") from error
+    save(config, target)
+    return target
+
+
+# --- JSON -----------------------------------------------------------------
+
+
+def to_document(config: Config) -> dict:
+    """The configuration as the JSON document that the file and the API both use."""
+    return _to_json(config)
+
+
+def parse_document(data: dict) -> Config:
+    """The configuration a JSON document describes; ValueError if it is not valid.
+
+    The result is checked like a loaded file, so that nothing invalid can be saved
+    through the API. Nothing is written and the current configuration is not changed.
+    """
+    result = Config()
+    _apply_json(result, data)
+    result.check()
+    return result
+
+
+def _to_json(config: Config) -> dict:
+    """The configuration as a JSON document: plain dictionaries, lists and values."""
+    # Every option is written, even the default ones: the file then documents what can
+    # be set, and changing a default later will not alter saved files.
+    return {
+        "version": FORMAT_VERSION,
+        "colors": {name: config.colors[name] for name in DEFAULT_COLORS},
+        "hotkeys": {action: config.hotkeys.get(action, "") for action in HOTKEY_ACTIONS},
+        "web": web_settings.check(config.web),
+        "pages": [
+            {
+                "name": page.name,
+                "hotkey": page.hotkey,
+                "widgets": [
+                    {"id": widget.id, "type": widget.type, "x": widget.x, "y": widget.y,
+                     "options": {option.name: widget.options[option.name]
+                                 for option in catalog.TYPES[widget.type].options}}
+                    for widget in page.widgets
+                ],
+            }
+            for page in config.pages
+        ],
+    }
+
+
+def _read_json(file: Path) -> dict:
+    """The JSON object of a file; ValueError if it is not valid JSON or not an object."""
+    try:
+        data = json.loads(file.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"invalid JSON ({error})") from error
+    if not isinstance(data, dict):
+        raise ValueError("the file must hold a JSON object")
+    return data
+
+
+def _apply_json(config: Config, data: dict) -> None:
+    """Fill a Config from a JSON document; raises ValueError on a bad value."""
+    version = data.get("version", FORMAT_VERSION)
+    if version != FORMAT_VERSION:
+        raise ValueError(f"unknown format version {version!r} (expected {FORMAT_VERSION})")
+    # Colours first, as in the XML reader: a mistake in the shortest section is reported
+    # first.
+    for name, value in _object(data, "colors").items():
+        if name not in DEFAULT_COLORS:
+            raise ValueError(f"unknown colour: {name!r} (valid: {', '.join(DEFAULT_COLORS)})")
+        config.colors[name] = _colour(name, _text(value, f"colour {name!r}"))
+    for action, value in _object(data, "hotkeys").items():
+        if action not in HOTKEY_ACTIONS:
+            raise ValueError(f"unknown shortcut action {action!r} "
+                             f"(valid: {', '.join(HOTKEY_ACTIONS)})")
+        config.hotkeys[action] = _text(value, f"shortcut {action!r}").strip()
+    # No "pages" key: the default page stays (see Config).
+    if "pages" in data:
+        if not isinstance(data["pages"], list):
+            raise ValueError("pages must be a list")
+        config.pages = [_page_from_json(item) for item in data["pages"]]
+    # The browser's section is optional: without it, nothing is configured for the browser.
+    if "web" in data:
+        config.web = web_settings.check(data["web"])
+
+
+def _object(data: dict, key: str) -> dict:
+    """The dictionary under `key` (empty when absent); ValueError for any other type."""
+    value = data.get(key, {})
+    if not isinstance(value, dict):
+        raise ValueError(f"{key} must be an object")
+    return value
+
+
+def _text(value, what: str) -> str:
+    """A text value (a number is accepted and written as text); ValueError otherwise."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise ValueError(f"{what}: expected text")
+    return str(value)
+
+
+def _page_from_json(item) -> Page:
+    """One page of the JSON document."""
+    if not isinstance(item, dict):
+        raise ValueError("each page must be an object")
+    widgets = item.get("widgets", [])
+    if not isinstance(widgets, list):
+        raise ValueError(f"page {item.get('name', '')!r}: widgets must be a list")
+    return Page(_text(item.get("name", ""), "page name"),
+                [_widget_from_json(widget) for widget in widgets],
+                _text(item.get("hotkey", ""), "page shortcut").strip())
+
+
+def _widget_from_json(item) -> WidgetConfig:
+    """One widget of the JSON document, with the same rules as the XML reader."""
+    if not isinstance(item, dict):
+        raise ValueError("each widget must be an object")
+    name = _text(item.get("id", ""), "widget identifier")
+    kind = _text(item.get("type", ""), f"widget {name!r}, type")
+    if kind not in catalog.TYPES:
+        raise ValueError(f"widget {name!r}: unknown type {kind!r} "
+                         f"(valid: {', '.join(catalog.TYPES)})")
+    x, y = item.get("x"), item.get("y")
+    if not all(isinstance(value, int) and not isinstance(value, bool) for value in (x, y)):
+        raise ValueError(f"widget {name!r}: x and y must be integers")
+    schema = {option.name: option for option in catalog.TYPES[kind].options}
+    options = {}
+    for option_name, value in _object(item, "options").items():
+        option = schema.get(option_name)
+        if option is None:
+            # Refused rather than ignored, as in the XML reader: a typo would otherwise
+            # have no effect and no explanation.
+            raise ValueError(f"widget {name!r}: unknown option {option_name!r} "
+                             f"(valid: {', '.join(schema) or 'none'})")
+        if option.kind == "bool":
+            if not isinstance(value, bool):
+                raise ValueError(f"widget {name!r}, option {option_name!r}: "
+                                 "expected true or false")
+            options[option_name] = value
+        else:
+            options[option_name] = _text(value, f"widget {name!r}, option {option_name!r}")
+    return WidgetConfig(name, kind, x, y, options)
+
+
+def _colour(name: str, value: str) -> str:
+    """Check that Pillow understands a colour; returns it unchanged."""
+    try:
+        # Only to validate: the colour is stored as written, and Pillow will parse it
+        # again when drawing.
+        ImageColor.getrgb(value)
+    except ValueError as error:
+        raise ValueError(f"invalid colour {name!r}: {value!r}") from error
+    return value
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Command line: `migrate` converts a previous XML configuration to JSON, once."""
+    parser = argparse.ArgumentParser(description="Configuration tools.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    convert = commands.add_parser("migrate", help="convert a previous XML file to JSON")
+    convert.add_argument("file", nargs="?",
+                         help="XML file (default: config.local.xml, else config.xml)")
+    args = parser.parse_args(argv)
+    target = migrate(args.file)
+    print(f"written: {target}")
+    return 0
 
 
 # --- Reading --------------------------------------------------------------
@@ -345,13 +535,7 @@ def _apply(config: Config, root: ET.Element) -> None:
         if name not in DEFAULT_COLORS:
             raise ValueError(f"unknown colour: {name!r} "
                              f"(valid: {', '.join(DEFAULT_COLORS)})")
-        try:
-            # Only to validate: the colour is stored as written, and Pillow will
-            # parse it again when drawing.
-            ImageColor.getrgb(value)
-        except ValueError as error:
-            raise ValueError(f"invalid colour {name!r}: {value!r}") from error
-        config.colors[name] = value
+        config.colors[name] = _colour(name, value)
 
     pages = root.find("pages")
     widgets = root.find("widgets")
@@ -533,3 +717,7 @@ def _apply_legacy(config: Config, root: ET.Element) -> None:
         else:
             raise ValueError(f"unknown field: {name!r}")
     config.pages[0].widgets = [widget for widget in widgets if widget.id not in hidden]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

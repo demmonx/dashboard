@@ -2,12 +2,12 @@
 
 A graph needs the past, but a widget is only updated while its page is on screen:
 a graph that recorded its own values would have holes whenever the user looks at
-another page. So the values are recorded here instead, by a background thread
-(Sampler) that runs whatever page is shown, and the graph widgets only read them.
+another page. So the values are recorded by the metrics service (see metrics.py),
+which samples whatever page is shown, and the graph widgets read them through the
+REST API (metrics_api.py).
 
-The sources of values are plain functions passed to the sampler, which keeps this
-module free of hardware code: the tests give it fake sources, and the daemon gives
-it the real ones (see default_sources, and the GPU reader added by the daemon).
+This module only holds the storage and the rate arithmetic, so that they can be
+tested on any machine with a fake clock.
 """
 
 from __future__ import annotations
@@ -17,9 +17,7 @@ import time
 from collections import deque
 from collections.abc import Callable
 
-import psutil
-
-SAMPLE_SECONDS = 5.0  # one value per metric every five seconds
+SAMPLE_SECONDS = 2.0  # one value per metric every two seconds
 KEEP_SECONDS = 3600  # an hour of history: the longest a graph can show
 # The figures a graph can show. Percentages for the first three, bytes per second
 # for the network.
@@ -29,7 +27,7 @@ METRICS = ("cpu", "gpu", "ram", "net_down", "net_up")
 class History:
     """Timestamped values per metric, the oldest dropped after KEEP_SECONDS.
 
-    Safe to use from two threads (the sampler writes, the drawing thread reads):
+    Safe to use from two threads (the sampler writes, the API thread reads):
     each read takes a copy under a lock.
     """
 
@@ -63,10 +61,6 @@ class History:
                 values.clear()
 
 
-# The history the graphs read. One per process: there is only one machine to watch.
-HISTORY = History()
-
-
 class RateMeter:
     """Turns an ever-growing byte counter into bytes per second.
 
@@ -89,54 +83,3 @@ class RateMeter:
         # Never divide by zero, and never report a negative rate (counters can be
         # reset, for instance when a network adapter is disabled and enabled).
         return max(0.0, (total - last[1]) / max(now - last[0], 1e-3))
-
-
-def default_sources() -> dict[str, Callable[[], float | None]]:
-    """The sources that only need psutil: CPU, RAM and network.
-
-    The GPU has no portable reader; the daemon adds one when an NVIDIA card is there.
-    """
-    # The first call of cpu_percent(None) returns a meaningless 0 and sets the
-    # reference; later calls measure since the previous one. Prime it here.
-    psutil.cpu_percent(interval=None)
-    return {
-        "cpu": lambda: psutil.cpu_percent(interval=None),
-        "ram": lambda: psutil.virtual_memory().percent,
-        "net_down": RateMeter(lambda: psutil.net_io_counters().bytes_recv),
-        "net_up": RateMeter(lambda: psutil.net_io_counters().bytes_sent),
-    }
-
-
-class Sampler(threading.Thread):
-    """Records a value of every source into a History, every SAMPLE_SECONDS.
-
-    A daemon thread, so that it never keeps the program alive. A source that fails
-    or gives None simply records nothing this time: the graph has one point less,
-    the other metrics are not affected.
-    """
-
-    def __init__(self, sources: dict[str, Callable[[], float | None]],
-                 history: History = HISTORY, interval: float = SAMPLE_SECONDS) -> None:
-        super().__init__(name="history", daemon=True)
-        self.sources, self.history, self.interval = sources, history, interval
-        self._halt = threading.Event()
-
-    def sample_once(self) -> None:
-        """Read every source once and record what they give."""
-        for metric, source in self.sources.items():
-            try:
-                value = source()
-            except Exception:  # noqa: BLE001  (a failing source must not stop the others)
-                continue
-            if value is not None:
-                self.history.record(metric, float(value))
-
-    def run(self) -> None:
-        """Sample until stopped; the wait doubles as the pause between samples."""
-        while not self._halt.is_set():
-            self.sample_once()
-            self._halt.wait(self.interval)
-
-    def stop(self) -> None:
-        """Ask the thread to end after its current sample."""
-        self._halt.set()

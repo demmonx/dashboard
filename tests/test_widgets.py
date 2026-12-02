@@ -1,13 +1,14 @@
-"""Tests of the widgets, with fake sensors, a fake network and fake audio devices.
+"""Tests of the widgets, with a fake metrics service and fake audio devices.
 
-A widget has two halves: update() reads data from the machine, draw() paints it.
-Both are tested here without any hardware: the readers in usb_dashboard.sensors,
-psutil, pycaw and the weather service are replaced by fakes, and drawing is
+A widget has two halves: update() asks for data (the metrics service, see
+FakeService), draw() paints it. Both are tested here without any hardware or
+network: the metrics client, pycaw and the weather service are replaced by fakes, and drawing is
 observed through a Pillow ImageDraw that records every text it is asked to draw.
 Checking the texts (rather than pixels) tests what the user reads, and does not
 break when a font or a coordinate changes.
 """
 
+import contextlib
 import sys
 import types
 import unittest
@@ -17,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageColor, ImageDraw
 
-from usb_dashboard import catalog, palette, widgets
+from usb_dashboard import catalog, metrics_client, palette, widgets
 from usb_dashboard.config import WidgetConfig
 from usb_dashboard.widgets import audio, clock, cpu, disk, gpu, network, ram, weather
 from usb_dashboard.widgets.base import Widget
@@ -98,14 +99,12 @@ class BaseWidgetTest(unittest.TestCase):
 
     def test_every_widget_fits_in_its_catalog_size(self):
         """A widget must draw inside its rectangle: the daemon pastes it there."""
-        with mock.patch.object(ram, "ram_speed", return_value=None):
-            instance = widgets.create(WidgetConfig("r", "ram", 0, 0))
+        instance = widgets.create(WidgetConfig("r", "ram", 0, 0))
         self.assertEqual(paint(instance)[0].size, catalog.TYPES["ram"].size)
 
     def test_create_sets_the_id_and_position(self):
         """create() builds the widget a configuration entry describes."""
-        with mock.patch.object(ram, "ram_speed", return_value=None):
-            instance = widgets.create(WidgetConfig("memory", "ram", 7, 9))
+        instance = widgets.create(WidgetConfig("memory", "ram", 7, 9))
         self.assertIsInstance(instance, ram.Ram)
         self.assertEqual((instance.id, instance.position), ("memory", (7, 9)))
 
@@ -153,17 +152,76 @@ class ClockTest(unittest.TestCase):
         self.assertEqual(image.getpixel((100, 46)), pixel(palette.ACCENT))
 
 
+class FakeService:
+    """The metrics service as the widgets see it: fixed answers, no socket.
+
+    `metrics` is the snapshot, `system` the facts, `disk` the percent of any drive
+    (None for "not available") and `store` a history.History the graphs read. Every
+    drive asked for is recorded, so that a test can check the drive a widget uses.
+    """
+
+    def __init__(self, metrics=None, system=None, disk=None, store=None, weather=None,
+                 forecast=None, feed=None):
+        self.snapshot = metrics
+        self.facts = system
+        self.disk = disk
+        self.store = store
+        self.answers = {"weather": weather, "forecast": forecast, "feed": feed}
+        self.drives_asked = []
+        self.places_asked = []  # (kind, city, latitude, longitude) of each weather or forecast
+        self.feeds_asked = []
+
+    def metrics(self):
+        """The snapshot, or None when the service gives none."""
+        return self.snapshot
+
+    def system(self):
+        """The facts, or an empty dictionary when the service gives none."""
+        return self.facts or {}
+
+    def disk_percent(self, drive):
+        """The percent given for every drive; the drive is recorded."""
+        self.drives_asked.append(drive)
+        return self.disk
+
+    def history(self, metric, seconds):
+        """The values of the store over the window, as the real client returns them."""
+        return self.store.series(metric, seconds) if self.store else []
+
+    def weather(self, city="", latitude=None, longitude=None):
+        """The weather answer given to the test (None: the service gives nothing)."""
+        self.places_asked.append(("weather", city, latitude, longitude))
+        return self.answers["weather"]
+
+    def forecast(self, kind, city="", latitude=None, longitude=None):
+        """The forecast answer given to the test."""
+        self.places_asked.append((kind, city, latitude, longitude))
+        return self.answers["forecast"]
+
+    def feed(self, url):
+        """The feed answer given to the test."""
+        self.feeds_asked.append(url)
+        return self.answers["feed"]
+
+
+@contextlib.contextmanager
+def served(**answers):
+    """Make the widgets built inside the block read from a FakeService (see its arguments)."""
+    service = FakeService(**answers)
+    with mock.patch.object(metrics_client, "default", return_value=service):
+        yield service
+
+
 class RamTest(unittest.TestCase):
     """The memory widget."""
 
     GIB = 1024 ** 3
 
-    def make(self, speed=6000):
-        """A RAM widget with 8 GiB used of 32 GiB."""
-        with mock.patch.object(ram, "ram_speed", return_value=speed):
+    def make(self, speed=6000, used=8 * GIB, total=32 * GIB):
+        """A RAM widget with 8 GiB used of 32 GiB, read from the service."""
+        with served(metrics={"ram": {"used": used, "total": total, "percent": 25.0}},
+                    system={"ram_speed": speed}):
             widget = ram.Ram(options("ram"))
-        memory = types.SimpleNamespace(used=8 * self.GIB, total=32 * self.GIB)
-        with mock.patch.object(ram.psutil, "virtual_memory", return_value=memory):
             widget.update()
         return widget
 
@@ -178,42 +236,33 @@ class RamTest(unittest.TestCase):
         self.assertEqual(texts, ["RAM", "6000 MT/s", "25%", "8.0 / 32 GB"])
 
     def test_unknown_speed_is_a_dash(self):
-        """If the memory speed cannot be read, a dash is shown."""
+        """If the memory speed is unknown, a dash is shown."""
         _, texts = paint(self.make(speed=None))
         self.assertEqual(texts[1], "—")
 
-    def test_before_the_first_update_nothing_is_divided_by_zero(self):
-        """A freshly built widget can already be drawn."""
-        with mock.patch.object(ram, "ram_speed", return_value=None):
+    def test_no_figures_means_dashes_not_zero(self):
+        """An unreachable service must not look like an empty memory."""
+        with served():
             widget = ram.Ram(options("ram"))
-        self.assertEqual(paint(widget)[1][2], "0%")
+            widget.update()
+        _, texts = paint(widget)
+        self.assertIn("—", texts)
+        self.assertNotIn("0%", texts)
 
 
 class DiskTest(unittest.TestCase):
-    """The disk widget: usage of one drive and the read/write rates."""
+    """The disk widget: usage of one drive and the system's read/write rates."""
 
-    def io(self, read, write):
-        """Fake psutil disk counters."""
-        return types.SimpleNamespace(read_bytes=read, write_bytes=write)
-
-    def make(self, drive="C:", percent=61.0, usage_error=None):
-        """A disk widget updated after 2 seconds, having read 4 MB and written 2 MB."""
-        patches = mock.patch.multiple(
-            disk.psutil, disk_io_counters=mock.Mock(side_effect=[self.io(0, 0)]))
-        with patches, mock.patch.object(disk, "time", FakeClock(10.0)):
+    def make(self, drive="C:", percent=61.0, io={"read": 2_000_000, "write": 1_000_000}):
+        """A disk widget that was given the usage of `drive` and the rates `io`."""
+        with served(metrics={"disk_io": io}, disk=percent) as service:
             widget = disk.Disk(options("disk", drive=drive))
-        usage = mock.Mock(return_value=types.SimpleNamespace(percent=percent),
-                          side_effect=usage_error)
-        with mock.patch.object(disk.psutil, "disk_io_counters",
-                               return_value=self.io(4_000_000, 2_000_000)), \
-                mock.patch.object(disk.psutil, "disk_usage", usage), \
-                mock.patch.object(disk, "time", FakeClock(12.0)):
             widget.update()
-        widget.usage_call = usage
+        widget.service = service
         return widget
 
     def test_rates_are_bytes_per_second(self):
-        """The rates are the difference between two readings over the elapsed time."""
+        """The rates are the ones the service measured."""
         widget = self.make()
         self.assertEqual((widget.read_rate, widget.write_rate), (2_000_000, 1_000_000))
 
@@ -221,7 +270,7 @@ class DiskTest(unittest.TestCase):
         """"d", "D:" and "D:\\" all mean the same drive."""
         widget = self.make(drive="d")
         self.assertEqual(widget.drive, "D:")
-        widget.usage_call.assert_called_once_with("D:\\")
+        self.assertEqual(widget.service.drives_asked, ["D:"])
 
     def test_draws_usage_and_rates(self):
         """The title has the drive and the rates; the row has the percentage."""
@@ -230,8 +279,8 @@ class DiskTest(unittest.TestCase):
         self.assertEqual(texts, ["DISK C:", "R 2.0 MB/s · W 1.0 MB/s", "61% used", ""])
 
     def test_missing_drive_says_so(self):
-        """An unplugged drive is reported instead of crashing."""
-        widget = self.make(usage_error=OSError)
+        """A drive the service cannot read is reported instead of crashing."""
+        widget = self.make(percent=None)
         self.assertIsNone(widget.percent)
         self.assertIn("Drive unavailable", paint(widget)[1])
 
@@ -245,37 +294,24 @@ class DiskTest(unittest.TestCase):
         image, _ = paint(self.make(percent=50.0))
         self.assertEqual(image.getpixel((10, 42)), pixel(palette.ACCENT))
 
-    def test_no_disk_statistics(self):
-        """Machines without disk counters keep the rates at zero."""
-        with mock.patch.object(disk.psutil, "disk_io_counters", return_value=None), \
-                mock.patch.object(disk.psutil, "disk_usage",
-                                  return_value=types.SimpleNamespace(percent=1.0)):
-            widget = disk.Disk(options("disk"))
-            widget.update()
-        self.assertEqual((widget.read_rate, widget.write_rate), (0.0, 0.0))
+    def test_no_disk_statistics_shows_dashes(self):
+        """Machines without disk counters have no rates: dashes, not zeros."""
+        _, texts = paint(self.make(io=None))
+        self.assertEqual(texts[1], "R — · W —")
 
 
 class NetworkTest(unittest.TestCase):
     """The network widget."""
 
-    def counters(self, received, sent):
-        """Fake psutil network counters."""
-        return types.SimpleNamespace(bytes_recv=received, bytes_sent=sent)
-
-    def make(self):
-        """A network widget that saw 3 MB down and 1.5 MB up in 2 seconds."""
-        with mock.patch.object(network.psutil, "net_io_counters",
-                               return_value=self.counters(0, 0)), \
-                mock.patch.object(network, "time", FakeClock(5.0)):
+    def make(self, down=1_500_000, up=750_000):
+        """A network widget given the service's download and upload rates."""
+        with served(metrics={"network": {"down": down, "up": up}}):
             widget = network.Network(options("network"))
-        with mock.patch.object(network.psutil, "net_io_counters",
-                               return_value=self.counters(3_000_000, 1_500_000)), \
-                mock.patch.object(network, "time", FakeClock(7.0)):
             widget.update()
         return widget
 
     def test_rates(self):
-        """The rates are the byte difference over the elapsed time."""
+        """The widget keeps the two rates of the service."""
         widget = self.make()
         self.assertEqual((widget.down, widget.up), (1_500_000, 750_000))
 
@@ -284,134 +320,89 @@ class NetworkTest(unittest.TestCase):
         _, texts = paint(self.make())
         self.assertEqual(texts, ["NETWORK", "1.5 MB/s", "750 KB/s"])
 
+    def test_the_address_of_the_computer_is_in_the_title_bar(self):
+        """The network card names this computer's address, on the right of its title."""
+        with served(metrics={"network": {"down": 1, "up": 1, "address": "192.168.1.15"}}):
+            widget = network.Network(options("network"))
+            widget.update()
+        self.assertIn("192.168.1.15", paint(widget)[1])
+
+    def test_missing_rates_are_dashes(self):
+        """No figure from the service: dashes, not a false zero."""
+        _, texts = paint(self.make(down=None, up=None))
+        self.assertEqual(texts, ["NETWORK", "—", "—"])
+
 
 class CpuTest(unittest.TestCase):
     """The processor widget."""
 
-    def make(self, counters=(50.0, 80.0), temp=61.0, **changes):
-        """A CPU widget with fake counters: 50 % usage, 80 % of a 4000 MHz base."""
-        fake_counters = mock.Mock()
-        fake_counters.read.return_value = list(counters)
-        with mock.patch.object(cpu, "PerfCounters", return_value=fake_counters), \
-                mock.patch.object(cpu.psutil, "cpu_freq",
-                                  return_value=types.SimpleNamespace(max=4000)), \
-                mock.patch.object(cpu, "cpu_name", return_value="Test CPU"):
+    def make(self, usage=50.0, mhz=3200.0, temp=61.0, threads=16, **changes):
+        """A CPU widget whose service reports 50 % usage, 3200 MHz and 61 degrees."""
+        with served(metrics={"cpu": {"usage": usage, "mhz": mhz, "temperature": temp}},
+                    system={"cpu_name": "Test CPU", "cpu_threads": threads}):
             widget = cpu.Cpu(options("cpu", **changes))
-        afterburner = {"CPU temperature": temp} if temp is not None else {}
-        with mock.patch.object(cpu, "read_afterburner", return_value=afterburner):
             widget.update()
         return widget
 
-    def test_update_computes_usage_frequency_and_temperature(self):
-        """The frequency is the base one scaled by the performance counter."""
+    def test_update_reads_usage_frequency_and_temperature(self):
+        """The widget keeps the three figures of the service, and the name."""
         widget = self.make()
         self.assertEqual((widget.usage, widget.mhz, widget.temp), (50.0, 3200.0, 61.0))
+        self.assertEqual(widget.cpu_name, "Test CPU")
 
-    def test_usage_is_capped_at_100(self):
-        """Boosting CPUs can report more than 100 %: show 100 at most."""
-        self.assertEqual(self.make(counters=(130.0, 80.0)).usage, 100.0)
-
-    def test_counters_that_fail_give_none(self):
-        """A counter with no value leaves the figure unknown."""
-        widget = self.make(counters=(None, None), temp=None)
+    def test_missing_figures_are_none(self):
+        """A figure the service has no value for stays unknown."""
+        widget = self.make(usage=None, mhz=None, temp=None)
         self.assertEqual((widget.usage, widget.mhz, widget.temp), (None, None, None))
-
-    def test_no_base_frequency_means_no_frequency(self):
-        """Without a base frequency the performance percentage means nothing."""
-        with mock.patch.object(cpu, "PerfCounters"), \
-                mock.patch.object(cpu.psutil, "cpu_freq", return_value=None), \
-                mock.patch.object(cpu, "cpu_name", return_value="x"):
-            widget = cpu.Cpu(options("cpu"))
-        widget.counters.read.return_value = [10.0, 90.0]
-        with mock.patch.object(cpu, "read_afterburner", return_value={}):
-            widget.update()
-        self.assertIsNone(widget.mhz)
 
     def test_draws_the_card(self):
         """Name, usage figure and one row per enabled line."""
-        with mock.patch.object(cpu.psutil, "cpu_count", return_value=16):
-            _, texts = paint(self.make())
+        _, texts = paint(self.make())
         self.assertEqual(texts, ["CPU", "Test CPU", "50", "%", "USAGE", "FREQ.", "3.20 GHz",
                                  "TEMP.", "61 °C", "THREADS", "16"])
 
     def test_lines_can_be_hidden(self):
         """Disabled options remove their line."""
-        with mock.patch.object(cpu.psutil, "cpu_count", return_value=16):
-            _, texts = paint(self.make(show_frequency=False, show_threads=False))
+        _, texts = paint(self.make(show_frequency=False, show_threads=False))
         self.assertIn("TEMP.", texts)
         self.assertNotIn("FREQ.", texts)
         self.assertNotIn("THREADS", texts)
 
     def test_unknown_values_are_dashes(self):
         """Without data, the card shows dashes instead of numbers."""
-        with mock.patch.object(cpu.psutil, "cpu_count", return_value=4):
-            _, texts = paint(self.make(counters=(None, None), temp=None))
+        _, texts = paint(self.make(usage=None, mhz=None, temp=None, threads=4))
         self.assertEqual(texts[2], "—")
         self.assertEqual(texts.count("—"), 3)
-
-    def test_name_is_shortened(self):
-        """The registry's long name becomes a short one."""
-        key = mock.MagicMock()
-        key.__enter__.return_value = key
-        with mock.patch.object(cpu.winreg if hasattr(cpu, "winreg") else __import__("winreg"),
-                               "OpenKey", return_value=key), \
-                mock.patch("winreg.QueryValueEx",
-                           return_value=("AMD Ryzen 5 5600X 6-Core Processor", 1)):
-            self.assertEqual(cpu.cpu_name(), "Ryzen 5 5600X")
-
-    def test_name_falls_back_when_the_registry_cannot_be_read(self):
-        """No registry entry: a generic name."""
-        with mock.patch("winreg.OpenKey", side_effect=OSError):
-            self.assertEqual(cpu.cpu_name(), "CPU")
 
 
 class GpuTest(unittest.TestCase):
     """The graphics card widget."""
 
-    def make(self, nvidia=True, rtss=144.0, afterburner=None, **changes):
-        """A GPU widget on a fake NVIDIA card (30 %, 1500 MHz, 55 degrees)."""
-        card = mock.Mock()
-        card.name = "RTX Test"
-        card.read.return_value = (30.0, 1500.0, 55.0)
-        card.fan_rpm.return_value = 1450.0
-        build = mock.Mock(return_value=card) if nvidia else mock.Mock(side_effect=OSError)
-        with mock.patch.object(gpu, "NvidiaGpu", build):
+    def make(self, fps=144.0, fan=1450.0, **changes):
+        """A GPU widget whose service reports 30 %, 1500 MHz, 55 degrees and the fan speed."""
+        metrics = {"gpu": {"usage": 30.0, "mhz": 1500.0, "temperature": 55.0,
+                           "fan": fan, "fps": fps}}
+        with served(metrics=metrics, system={"gpu_name": "RTX Test"}):
             widget = gpu.Gpu(options("gpu", **changes))
-        with mock.patch.object(gpu, "read_afterburner", return_value=afterburner or {}), \
-                mock.patch.object(gpu, "read_rtss_fps", return_value=rtss):
             widget.update()
         return widget
 
-    def test_values_come_from_nvml(self):
-        """With an NVIDIA card, the figures come from its driver."""
+    def test_values_come_from_the_service(self):
+        """The figures and the card's name are the service's."""
         widget = self.make()
         self.assertEqual((widget.usage, widget.mhz, widget.temp, widget.fps),
                          (30.0, 1500.0, 55.0, 144.0))
         self.assertEqual(widget.gpu_name, "RTX Test")
 
-    def test_without_nvidia_afterburner_is_used(self):
-        """Other cards fall back on MSI Afterburner's readings."""
-        widget = self.make(nvidia=False, rtss=None, afterburner={
-            "GPU usage": 20.0, "Core clock": 1000.0, "GPU temperature": 44.0,
-            "Framerate": 60.0})
-        self.assertEqual((widget.usage, widget.mhz, widget.temp, widget.fps),
-                         (20.0, 1000.0, 44.0, 60.0))
-        self.assertEqual(widget.gpu_name, "GPU")
-
-    def test_rtss_has_priority_for_the_frame_rate(self):
-        """RTSS knows which game is in the foreground."""
-        widget = self.make(rtss=90.0, afterburner={"Framerate": 60.0})
-        self.assertEqual(widget.fps, 90.0)
-
     def test_draws_the_card(self):
-        """Name, usage and the three lines."""
+        """Name, usage and the lines."""
         _, texts = paint(self.make())
         self.assertEqual(texts, ["GPU", "RTX Test", "30", "%", "USAGE", "FREQ.", "1.50 GHz",
                                  "TEMP.", "55 °C", "FAN", "1,450 RPM", "FPS", "144"])
 
     def test_no_game_means_a_dash_for_fps(self):
         """Outside games there is no frame rate."""
-        _, texts = paint(self.make(rtss=None))
+        _, texts = paint(self.make(fps=None))
         self.assertEqual(texts[-1], "—")
 
     def test_a_line_can_be_hidden(self):
@@ -419,35 +410,13 @@ class GpuTest(unittest.TestCase):
         _, texts = paint(self.make(show_fps=False))
         self.assertNotIn("FPS", texts)
 
-    def test_the_fan_speed_comes_from_the_driver(self):
-        """The card's fans are read from the NVIDIA driver, with nothing else to install."""
+    def test_the_fan_speed_comes_from_the_service(self):
+        """The fastest fan, in RPM."""
         self.assertEqual(self.make().fan, 1450.0)
 
     def test_a_stopped_fan_reads_zero(self):
         """Zero-fan mode is a real answer: 0 RPM, not a missing value."""
-        widget = self.make()
-        widget.nvidia.fan_rpm.return_value = 0.0
-        with mock.patch.object(gpu, "read_afterburner", return_value={}), \
-                mock.patch.object(gpu, "read_rtss_fps", return_value=None):
-            widget.update()
-        self.assertEqual(widget.fan, 0.0)
-        self.assertIn("0 RPM", paint(widget)[1])
-
-    def test_without_nvidia_afterburners_tachometer_is_used(self):
-        """Other cards fall back on Afterburner's tachometer (RPM), not its percentage."""
-        widget = self.make(nvidia=False, afterburner={"Fan tachometer": 900.0, "Fan speed": 40.0})
-        self.assertEqual(widget.fan, 900.0)
-
-    def test_the_fan_is_a_dash_when_unknown(self):
-        """No driver fan reading and no tachometer: a dash."""
-        widget = self.make(nvidia=False)
-        self.assertIsNone(widget.fan)
-        self.assertIn("—", paint(widget)[1])
-
-    def test_the_fan_line_can_be_hidden(self):
-        """The fan line can be turned off, which gives the card its three lines back."""
-        texts = paint(self.make(show_fan=False))[1]
-        self.assertNotIn("FAN", texts)
+        self.assertIn("0 RPM", paint(self.make(fan=0.0))[1])
 
 
 class FakeDevice:
@@ -477,6 +446,8 @@ class AudioTest(unittest.TestCase):
     def devices(self, speakers, microphone):
         """What audio_devices() returns with the given fake devices."""
         modules, utilities = fake_pycaw(speakers, microphone)
+        # COM is initialised through comtypes: a stand-in keeps the tests off real COM.
+        modules["comtypes"] = mock.MagicMock()
         with mock.patch.dict(sys.modules, modules):
             return audio.audio_devices(), utilities
 
@@ -507,11 +478,29 @@ class AudioTest(unittest.TestCase):
             self.assertEqual(audio.audio_devices()[1][1], "No device")
 
     def make(self, found, **changes):
-        """An audio widget that has read the given devices."""
+        """An audio widget that has read the given devices from the metrics service."""
         widget = audio.Audio(options("audio", **changes))
-        with mock.patch.object(audio, "audio_devices", return_value=found):
+        figures = [{"kind": kind, "name": name, "volume": volume, "muted": muted}
+                   for kind, name, volume, muted in found]
+        with served(metrics={"audio": figures}):
             widget.update()
         return widget
+
+    def test_the_figures_come_from_the_metrics_service(self):
+        """The widget asks the service, not Windows: no audio library is loaded by it."""
+        widget = audio.Audio(options("audio"))
+        with served(metrics={"audio": [{"kind": "OUTPUT", "name": "Speakers",
+                                        "volume": 40.0, "muted": True}]}):
+            widget.update()
+        self.assertEqual(widget.devices, [("OUTPUT", "Speakers", 40.0, True)])
+
+    def test_without_the_service_both_lines_say_no_device(self):
+        """No answer from the service gives the two lines, empty, in the usual order."""
+        widget = audio.Audio(options("audio"))
+        with served(metrics=None):
+            widget.update()
+        self.assertEqual(widget.devices, [("OUTPUT", "No device", None, False),
+                                          ("INPUT", "No device", None, False)])
 
     def test_draws_one_line_per_device(self):
         """Kind, name and volume of each device."""
@@ -549,116 +538,85 @@ class StopLoop(Exception):
 
 
 class WeatherTest(unittest.TestCase):
-    """The weather widget, without network and without its background thread."""
+    """The weather widget: its values come from the API, asked at each refresh."""
 
-    def make(self, **changes):
-        """A weather widget whose thread is not started."""
-        with mock.patch.object(weather.threading, "Thread") as thread:
-            widget = weather.Weather(options("weather", **changes))
-        widget.thread = thread
+    ANSWER = {"temperature": 9.4, "humidity": 77, "wind": 4.2, "label": "Overcast"}
+
+    def make(self, answer=ANSWER, **changes):
+        """A weather widget updated from a service that gives `answer`."""
+        widget = weather.Weather(options("weather", **changes))
+        with served(weather=answer) as service:
+            widget.update()
+        widget.service = service
         return widget
 
-    CURRENT = {"current": {"temperature_2m": 9.4, "relative_humidity_2m": 77,
-                           "wind_speed_10m": 4.2, "weather_code": 3}}
-
-    def test_the_thread_is_started(self):
-        """The data is fetched in the background, so the dashboard never waits."""
-        widget = self.make()
-        widget.thread.return_value.start.assert_called_once()
-
-    def test_coordinates_are_read_with_a_point_or_a_comma(self):
-        """The coordinates may be typed with a decimal comma."""
-        widget = self.make(latitude="43,6", longitude="1.4")
-        self.assertEqual((widget.latitude, widget.longitude), (43.6, 1.4))
-
-    def test_empty_coordinates_mean_look_the_city_up(self):
-        """Without coordinates the widget searches the city by name."""
-        widget = self.make(latitude="", longitude="")
-        self.assertEqual((widget.latitude, widget.longitude), (None, None))
-
-    def test_locate_finds_the_city(self):
-        """The geocoding service gives the city's coordinates."""
-        widget = self.make(city="Lyon", latitude="", longitude="")
-        answer = {"results": [{"latitude": 45.7, "longitude": 4.8}]}
-        with mock.patch.object(weather, "_get_json", return_value=answer) as fetch:
-            widget._locate()
-        self.assertIn("name=Lyon", fetch.call_args[0][0])
-        self.assertEqual((widget.latitude, widget.longitude), (45.7, 4.8))
-
-    def test_fetch_stores_the_weather(self):
-        """The forecast service gives temperature, humidity, wind and the sky."""
-        widget = self.make()
-        with mock.patch.object(weather, "_get_json", return_value=self.CURRENT):
-            widget._fetch()
+    def test_update_takes_the_values_of_the_answer(self):
+        """Temperature, humidity, wind and the sky's label."""
+        widget = self.make(city="London")
         self.assertEqual((widget.temperature, widget.humidity, widget.wind, widget.label),
                          (9.4, 77, 4.2, "Overcast"))
 
-    def test_an_unknown_weather_code_is_a_dash(self):
-        """A code that is not in the table does not crash."""
-        widget = self.make()
-        answer = {"current": {**self.CURRENT["current"], "weather_code": 1234}}
-        with mock.patch.object(weather, "_get_json", return_value=answer):
-            widget._fetch()
-        self.assertEqual(widget.label, "—")
+    def test_a_city_is_asked_by_name(self):
+        """Without coordinates, the service looks the city up."""
+        widget = self.make(city="London", latitude="", longitude="")
+        self.assertEqual(widget.service.places_asked, [("weather", "London", None, None)])
 
-    def run_loop(self, widget, **patches):
-        """Run one turn of the refresh loop; return the delay it chose to sleep."""
-        with mock.patch.object(weather.time, "sleep", side_effect=StopLoop) as sleep, \
-                mock.patch.multiple(widget, **patches):
-            with self.assertRaises(StopLoop):
-                widget._refresh_loop()
-        return sleep.call_args[0][0]
+    def test_coordinates_are_asked_when_given(self):
+        """With coordinates, no lookup by name."""
+        widget = self.make(city="London", latitude="51.5", longitude="-0.12")
+        self.assertEqual(widget.service.places_asked, [("weather", "", 51.5, -0.12)])
 
-    def test_loop_waits_ten_minutes_after_success(self):
-        """After a good answer the next request is far away."""
-        widget = self.make()
-        delay = self.run_loop(widget, _fetch=mock.Mock())
-        self.assertEqual(delay, weather.WEATHER_SECONDS)
+    def test_coordinates_accept_a_point_or_a_comma(self):
+        """As typed on a French keyboard too."""
+        widget = self.make(city="Paris", latitude="48,85", longitude="2.35")
+        self.assertEqual((widget.latitude, widget.longitude), (48.85, 2.35))
 
-    def test_loop_locates_the_city_first_when_needed(self):
-        """Without coordinates the loop looks the city up before asking the weather."""
-        widget = self.make(latitude="", longitude="")
-        locate, fetch = mock.Mock(), mock.Mock()
-        self.run_loop(widget, _locate=locate, _fetch=fetch)
-        locate.assert_called_once()
-        fetch.assert_called_once()
+    def test_no_answer_keeps_the_last_values(self):
+        """A lost connection leaves the last weather on the screen."""
+        widget = self.make(city="London")
+        with served(weather=None):
+            widget.update()
+        self.assertEqual(widget.temperature, 9.4)
 
-    def test_loop_retries_soon_when_nothing_arrived_yet(self):
-        """A failure before any data means: try again in a minute."""
-        widget = self.make()
-        delay = self.run_loop(widget, _fetch=mock.Mock(side_effect=OSError))
-        self.assertEqual(delay, weather.RETRY_SECONDS)
+    def test_an_answer_without_a_label_is_a_dash(self):
+        """A missing sky description does not crash the drawing."""
+        self.assertEqual(self.make({"temperature": 1.0, "label": None}, city="X").label, "—")
 
-    def test_loop_keeps_the_old_data_after_a_failure(self):
-        """Once there is something to show, a failure does not speed up the requests."""
-        widget = self.make()
-        widget.temperature = 12.0
-        delay = self.run_loop(widget, _fetch=mock.Mock(side_effect=OSError))
-        self.assertEqual(delay, weather.WEATHER_SECONDS)
-        self.assertEqual(widget.temperature, 12.0)
+    def test_before_any_answer_dashes_are_shown(self):
+        """Until the first answer: a dash and the "unavailable" label."""
+        _, texts = paint(weather.Weather(options("weather", city="London")))
+        self.assertEqual(texts, ["—", "WEATHER UNAVAILABLE", "LONDON"])
 
     def test_draws_the_weather(self):
         """Temperature, sky, then the city with humidity and wind."""
-        widget = self.make(city="London")
-        widget.temperature, widget.humidity, widget.wind, widget.label = 9.4, 77, 4.2, "Overcast"
-        _, texts = paint(widget)
+        _, texts = paint(self.make(city="London"))
         self.assertEqual(texts, ["9°", "OVERCAST", "LONDON · 77% · 4 km/h"])
 
     def test_details_can_be_hidden(self):
         """Without details only the city is shown under the sky."""
-        widget = self.make(city="London", show_details=False)
-        widget.temperature, widget.humidity, widget.wind = 9.4, 77, 4.2
-        self.assertEqual(paint(widget)[1][-1], "LONDON")
-
-    def test_before_any_answer_dashes_are_shown(self):
-        """Until the first answer: a dash and the "unavailable" label."""
-        _, texts = paint(self.make(city="London"))
-        self.assertEqual(texts, ["—", "WEATHER UNAVAILABLE", "LONDON"])
+        self.assertEqual(paint(self.make(city="London", show_details=False))[1][-1], "LONDON")
 
     def test_a_long_city_name_is_shortened(self):
         """The details line never runs past the left edge of the widget."""
-        widget = self.make(city="A" * 80)
-        self.assertTrue(paint(widget)[1][-1].endswith("…"))
+        self.assertTrue(paint(self.make(city="A" * 80))[1][-1].endswith("…"))
+
+
+class ComTest(unittest.TestCase):
+    """COM is initialised once in each thread that reads the audio devices."""
+
+    def test_it_is_initialised_once_per_thread(self):
+        import threading
+        fake = mock.MagicMock()
+
+        def worker():
+            with mock.patch.dict(sys.modules, {"comtypes": fake}):
+                audio.ensure_com()
+                audio.ensure_com()
+
+        thread = threading.Thread(target=worker)
+        thread.start()
+        thread.join()
+        self.assertEqual(fake.CoInitialize.call_count, 1)
 
 
 if __name__ == "__main__":

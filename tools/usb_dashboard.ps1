@@ -23,9 +23,6 @@
     install    Register the scheduled task (it then starts at each logon). Extra
                arguments for the daemon can follow, for example: install --brightness 80
     uninstall  Remove the scheduled task. A running daemon is not stopped.
-    editor     Open the graphical editor (it runs on its own; the daemon is not touched).
-               -Config picks the configuration file to edit, for example:
-               editor -Config config.local.xml
     help       Show this text.
 
 .PARAMETER Lines
@@ -34,16 +31,13 @@
 .PARAMETER Follow
     With "logs": keep printing new lines as they are written (Ctrl+C to stop).
 
-.PARAMETER Config
-    With "editor": the configuration file to open (default: the editor's own default).
-
 .PARAMETER Python
     The Python interpreter used by install and uninstall (default: python).
 #>
 [CmdletBinding()]
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('status', 'start', 'stop', 'restart', 'logs', 'install', 'uninstall', 'editor', 'help')]
+    [ValidateSet('status', 'start', 'stop', 'restart', 'logs', 'install', 'uninstall', 'help')]
     [string]$Action = 'status',
 
     [int]$Lines = 20,
@@ -52,7 +46,6 @@ param(
 
     [string]$Python = 'python',
 
-    [string]$Config = '',
 
     # Whatever follows the action is passed on to the daemon by "install".
     [Parameter(ValueFromRemainingArguments = $true)]
@@ -80,7 +73,7 @@ function Get-DaemonTask {
 
 function Get-DaemonProcess {
     # The running daemon processes. They are recognised by their command line, so that
-    # the editor, the tests or any other Python program are never touched. Both python
+    # the tests or any other Python program are never touched. Both python
     # and pythonw are searched: the task uses pythonw (no window), a hand-made run uses
     # python.
     Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
@@ -196,30 +189,6 @@ function Invoke-Autostart {
     }
 }
 
-function Open-Editor {
-    # The editor is a window of its own, so it is started detached and this script
-    # returns at once. pythonw is preferred (no console window stays open behind the
-    # editor); plain python is the fallback when it is not next to the interpreter.
-    $interpreter = Get-Command $Python -ErrorAction Stop
-    $windowed = Join-Path (Split-Path -Parent $interpreter.Source) 'pythonw.exe'
-    if (-not (Test-Path $windowed)) { $windowed = $interpreter.Source }
-    # Run from the project folder, where the package and config.xml are found.
-    $editorArguments = @('-m', 'usb_dashboard.editor')
-    if ($Config) {
-        # The editor runs from the project folder, so a relative path is resolved here,
-        # against where the user is, before the folder changes. The path is quoted
-        # because Start-Process joins the arguments without quoting them.
-        $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Config)
-        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
-            throw "The configuration file does not exist: $path"
-        }
-        $editorArguments += @('--config', "`"$path`"")
-    }
-    Start-Process -FilePath $windowed -ArgumentList $editorArguments `
-        -WorkingDirectory $ProjectRoot
-    Write-Output 'Editor opened.'
-}
-
 try {
     switch ($Action) {
         'status'    { Show-Status }
@@ -229,7 +198,6 @@ try {
         'logs'      { Show-Log }
         'install'   { Invoke-Autostart 'install' $DaemonArguments }
         'uninstall' { Invoke-Autostart 'uninstall' }
-        'editor'    { Open-Editor }
         'help'      { Get-Help $PSCommandPath -Detailed }
     }
 } catch {

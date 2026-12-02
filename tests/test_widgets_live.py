@@ -9,8 +9,8 @@ from unittest import mock
 from usb_dashboard import catalog, drawing, history
 from usb_dashboard.widgets import base, graph, processes, timer
 
-from tests.test_widgets import options, paint, pixel
-from usb_dashboard import palette
+from tests.test_widgets import FakeService, options, paint, pixel, served
+from usb_dashboard import metrics_client, palette
 
 
 class FormatSizeTest(unittest.TestCase):
@@ -69,15 +69,18 @@ class GraphTest(unittest.TestCase):
     """The history graph widget."""
 
     def setUp(self):
-        """Record into a private history, which the graphs read in this test."""
+        """Record into a private history, which the fake service gives the graphs."""
         self.history = history.History()
-        patcher = mock.patch.object(graph.history, "HISTORY", self.history)
+        patcher = mock.patch.object(metrics_client, "default",
+                                    return_value=FakeService(store=self.history))
         patcher.start()
         self.addCleanup(patcher.stop)
 
     def make(self, **changes):
-        """A graph of CPU over the last 10 minutes, unless changed."""
-        return graph.Graph(options("graph", **changes))
+        """A graph of CPU over the last 10 minutes, unless changed, already updated."""
+        widget = graph.Graph(options("graph", **changes))
+        widget.update()
+        return widget
 
     def test_reads_the_recorded_values(self):
         """The widget draws what the sampler recorded."""
@@ -134,111 +137,54 @@ class GraphTest(unittest.TestCase):
             self.assertTrue(paint(self.make(metric=metric))[1])
 
 
-class TopProcessesTest(unittest.TestCase):
-    """processes.top_processes(): grouping and ranking."""
-
-    SNAPSHOTS = [("chrome", 10.0, 500), ("chrome", 15.0, 700), ("game", 20.0, 300),
-                 ("System Idle Process", 90.0, 0), ("notepad", 0.0, 50)]
-
-    def test_processes_with_the_same_name_are_added_up(self):
-        """A browser with many processes is one line."""
-        top = processes.top_processes(self.SNAPSHOTS, "cpu", 3)
-        self.assertEqual(top[0], ("chrome", 25.0))
-
-    def test_the_idle_process_is_ignored(self):
-        """"System Idle Process" is not a program."""
-        names = [name for name, _ in processes.top_processes(self.SNAPSHOTS, "cpu", 10)]
-        self.assertNotIn("System Idle Process", names)
-
-    def test_sorting_by_memory(self):
-        """The ranking can use memory instead of CPU."""
-        top = processes.top_processes(self.SNAPSHOTS, "memory", 2)
-        self.assertEqual(top, [("chrome", 1200.0), ("game", 300.0)])
-
-    def test_only_count_rows_are_kept(self):
-        """The list is cut to the number of rows asked."""
-        self.assertEqual(len(processes.top_processes(self.SNAPSHOTS, "cpu", 2)), 2)
-
-    def test_ties_keep_a_stable_order(self):
-        """Equal values are ordered by name, so that rows do not swap between refreshes."""
-        tied = [("b", 5.0, 0), ("a", 5.0, 0)]
-        self.assertEqual([n for n, _ in processes.top_processes(tied, "cpu", 2)], ["a", "b"])
-
-
-# psutil's process list is different on every machine and at every instant, so the
-# reading is tested with hand-made processes shaped like the ones psutil returns: an
-# object whose `info` dictionary holds the requested fields (None when unreadable).
-
-
-class ReadProcessesTest(unittest.TestCase):
-    """processes.read_processes(): psutil's list, normalised."""
-
-    def fake_process(self, name, cpu, rss):
-        """A process as psutil.process_iter gives it, with its info dictionary."""
-        info = {"name": name, "cpu_percent": cpu,
-                "memory_info": types.SimpleNamespace(rss=rss) if rss is not None else None}
-        return types.SimpleNamespace(info=info)
-
-    def test_cpu_is_a_share_of_the_whole_machine(self):
-        """A process using 800 % of 16 cores uses half of the machine."""
-        found = [self.fake_process("a.exe", 800.0, 1000)]
-        with mock.patch.object(processes.psutil, "cpu_count", return_value=16), \
-                mock.patch.object(processes.psutil, "process_iter", return_value=found):
-            self.assertEqual(processes.read_processes(), [("a", 50.0, 1000)])
-
-    def test_unreadable_fields_count_as_zero(self):
-        """Protected processes give None for some fields: they become zero."""
-        found = [self.fake_process(None, None, None)]
-        with mock.patch.object(processes.psutil, "cpu_count", return_value=None), \
-                mock.patch.object(processes.psutil, "process_iter", return_value=found):
-            self.assertEqual(processes.read_processes(), [("?", 0.0, 0)])
-
-
 class ProcessesWidgetTest(unittest.TestCase):
-    """The top processes widget."""
+    """The top processes widget, fed by the rankings of the metrics service."""
 
-    def make(self, found, **changes):
-        """A widget that has read the given snapshots."""
+    def make(self, rows, **changes):
+        """A widget whose service ranks the given (name, value) rows, already updated."""
         widget = processes.Processes(options("processes", **changes))
-        with mock.patch.object(processes, "read_processes", return_value=found):
+        with served(metrics={"processes": {"cpu": rows, "memory": rows}}):
             widget.update()
         return widget
 
     def test_draws_a_row_per_program(self):
         """The title, then each program's name and share."""
-        widget = self.make([("chrome", 25.0, 10), ("game", 10.0, 5)])
+        widget = self.make([("chrome", 25.0), ("game", 10.0)])
         self.assertEqual(paint(widget)[1], ["TOP CPU", "chrome", "25%", "game", "10%"])
 
     def test_memory_rows_show_sizes(self):
         """Sorted by memory, the figures are sizes."""
-        widget = self.make([("chrome", 1.0, 2 * 1024 ** 3)], sort_by="memory")
+        widget = self.make([("chrome", 2 * 1024 ** 3)], sort_by="memory")
         self.assertEqual(paint(widget)[1], ["TOP MEMORY", "chrome", "2.0 GB"])
 
     def test_rows_are_limited_by_the_option(self):
         """Only `count` programs are shown."""
-        found = [(f"p{i}", float(i), 0) for i in range(1, 6)]
-        self.assertEqual(len(self.make(found, count="2").rows), 2)
+        widget = self.make([(f"p{i}", float(i)) for i in range(1, 6)], count="2")
+        self.assertEqual(len(widget.rows), 2)
 
-    def test_the_processes_are_read_once_at_start_up(self):
-        """The first call only primes psutil's CPU measurement, so it is made early."""
-        with mock.patch.object(processes, "read_processes", return_value=[]) as read:
-            processes.Processes(options("processes"))
-        read.assert_called_once()
-
-    def test_a_psutil_failure_at_start_up_is_survived(self):
-        """The priming read must never stop the widget from being created."""
-        with mock.patch.object(processes, "read_processes",
-                               side_effect=processes.psutil.Error("denied")):
-            processes.Processes(options("processes"))  # does not raise
+    def test_the_ranking_of_the_sort_option_is_used(self):
+        """The widget takes the ranking that its sort option names."""
+        ranking = {"cpu": [("a", 1.0)], "memory": [("b", 2.0)]}
+        with served(metrics={"processes": ranking}):
+            widget = processes.Processes(options("processes", sort_by="memory"))
+            widget.update()
+        self.assertEqual(widget.rows, [("b", 2.0)])
 
     def test_before_the_first_update_it_says_so(self):
         """No rows yet: a hint instead of an empty card."""
         widget = processes.Processes(options("processes"))
         self.assertIn("reading processes…", paint(widget)[1])
 
+    def test_no_service_means_no_rows(self):
+        """An unreachable service gives an empty list, not an error."""
+        widget = processes.Processes(options("processes"))
+        with served():
+            widget.update()
+        self.assertEqual(widget.rows, [])
+
     def test_all_idle_machine_does_not_divide_by_zero(self):
         """If every value is zero the bars are empty, not an error."""
-        widget = self.make([("a", 0.0, 0)])
+        widget = self.make([("a", 0.0)])
         self.assertEqual(paint(widget)[1][1:], ["a", "0%"])
 
 
