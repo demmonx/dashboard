@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from PIL import ImageDraw
 
-from dashboard import catalog
+from dashboard.usb import catalog
 
 
 # How often a widget reads its data, in seconds, unless it says otherwise. The sensors

@@ -1,6 +1,6 @@
 """Run the dashboard on the 3.5" USB screen, as a long-running process.
 
-    python -m dashboard.daemon   # --wait, --page 2, --preview out.png, --help
+    python -m dashboard.usb.daemon   # --wait, --page 2, --preview out.png, --help
 
 It builds the widgets of the configuration (see widgets/), refreshes them every
 few seconds and sends only the changed parts to the screen through
@@ -47,13 +47,13 @@ from typing import TYPE_CHECKING
 
 from PIL import Image, ImageDraw
 
-from dashboard import config
+from dashboard.usb import config
 from dashboard.utils import logfile, platform_support
-from dashboard import reload as config_reload
+from dashboard.usb import reload as config_reload
 from dashboard.api import metrics_api, metrics_client, pairing_notice
-from dashboard.connection_alert import ConnectionAlert
-from dashboard.pages import PageSwitcher
-from dashboard.usb_screen import (
+from dashboard.usb.connection_alert import ConnectionAlert
+from dashboard.usb.pages import PageSwitcher
+from dashboard.usb.usb_screen import (
     HEIGHT,
     WIDTH,
     Screen,
@@ -66,7 +66,7 @@ from dashboard.usb_screen import (
 # Only needed for the type hints, and importing it here would load the widgets
 # (and the palette) before the configuration is read: see main().
 if TYPE_CHECKING:
-    from dashboard.widgets import Widget
+    from dashboard.usb.widgets import Widget
 
 # The wait between the start of two refreshes, in seconds. Sending a changed area
 # takes a good part of it (the serial link needs about 2.5 s for a whole screen), so a
@@ -117,7 +117,7 @@ def build_dashboard(settings: config.Config, start: int) -> Dashboard:
     """
     # Imported here, not at the top: the palette reads the colours from the
     # configuration when it is imported, so it must come after config.load (see main).
-    from dashboard import palette, widgets
+    from dashboard.usb import palette, widgets
     return Dashboard(
         pages=[[widgets.create(widget) for widget in page.widgets] for page in settings.pages],
         switcher=PageSwitcher(len(settings.pages), start),
@@ -174,7 +174,7 @@ def hotkey_bindings(settings: config.Config,
     # Imported here, not at the top: the widgets read the colours from the
     # configuration when they are imported, and this module is imported before the
     # configuration is loaded (see main).
-    from dashboard.widgets import timer
+    from dashboard.usb.widgets import timer
 
     # The configured actions and what each one does. The timer actions reach every
     # timer of the dashboard, whichever page it is on.
@@ -405,7 +405,7 @@ class ConfigReloader:
         # Built first, so that an error in the new pages leaves everything as it was.
         fresh = build_dashboard(settings, index)
         # Imported here, as in build_dashboard: the palette is updated, not re-imported.
-        from dashboard import palette
+        from dashboard.usb import palette
         palette.apply(settings.colors)
         self.dashboard.pages = fresh.pages
         self.dashboard.background = fresh.background

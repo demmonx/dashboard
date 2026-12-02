@@ -1,8 +1,8 @@
 """Start the dashboard at login on Linux: an XDG autostart entry.
 
-    python -m dashboard.autostart install     # create the autostart entry
-    python -m dashboard.autostart status      # is it there? what does it say?
-    python -m dashboard.autostart uninstall   # remove it
+    python -m dashboard.usb.autostart install     # create the autostart entry
+    python -m dashboard.usb.autostart status      # is it there? what does it say?
+    python -m dashboard.usb.autostart uninstall   # remove it
 
 This is the Linux implementation of the "autostart" part (see platform_support.py);
 the command line above is the same on both systems, and autostart.main hands over
@@ -30,8 +30,8 @@ from pathlib import Path
 
 ENTRY_NAME = "dashboard.desktop"
 # The project folder: the one that contains the dashboard package. The entry starts
-# there, so that `python -m dashboard.daemon` finds the package and config.json.
-PROJECT_DIR = Path(__file__).resolve().parent.parent
+# there, so that `python -m dashboard.usb.daemon` finds the package and config.json.
+PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 # Words that need no quoting in a .desktop Exec line.
 SAFE_ARGUMENT = re.compile(r"[A-Za-z0-9_./=:,+-]+")
 
@@ -70,7 +70,7 @@ def quote(argument: str) -> str:
 
 def exec_line(python: str, extra: list[str], log: Path) -> str:
     """The Exec line: the daemon with --wait, its log file and the extra arguments."""
-    arguments = ["-m", "dashboard.daemon", "--wait", "--log", str(log), *extra]
+    arguments = ["-m", "dashboard.usb.daemon", "--wait", "--log", str(log), *extra]
     return " ".join(quote(part) for part in [python, *arguments])
 
 

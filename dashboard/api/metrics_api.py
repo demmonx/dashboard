@@ -58,7 +58,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from dashboard import config, usb_catalog
+from dashboard.usb import config, usb_catalog
 from dashboard.api import auth, history, pairing_notice, web, web_files
 from dashboard.api.metrics import Collector
 from dashboard.api.sources import Sources, UnknownPlace

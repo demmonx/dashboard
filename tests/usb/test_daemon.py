@@ -11,11 +11,11 @@ from unittest import mock
 
 from PIL import Image
 
-from dashboard import config, daemon
-from dashboard import reload as config_reload
-from dashboard.config import Config, Page, WidgetConfig
-from dashboard.pages import PageSwitcher
-from dashboard.usb_screen import HEIGHT, WIDTH
+from dashboard.usb import config, daemon
+from dashboard.usb import reload as config_reload
+from dashboard.usb.config import Config, Page, WidgetConfig
+from dashboard.usb.pages import PageSwitcher
+from dashboard.usb.usb_screen import HEIGHT, WIDTH
 
 
 # The daemon is hard to test as a whole (it needs a screen and a clock), so its
@@ -361,7 +361,7 @@ class MainTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         # main() starts the desktop notice's thread unless told not to: a real one
         # would open a tkinter window during the tests.
-        patcher = mock.patch("dashboard.popup.CornerPopup")
+        patcher = mock.patch("dashboard.usb.popup.CornerPopup")
         self.popup_class = patcher.start()
         self.addCleanup(patcher.stop)
         # main() starts the metrics service in this process unless told otherwise: a
@@ -407,7 +407,7 @@ class MainTest(unittest.TestCase):
 
     def start_listener(self):
         """Patch the shortcut listener thread; return the mock class."""
-        patcher = mock.patch("dashboard.hotkey_listener.HotkeyListener")
+        patcher = mock.patch("dashboard.usb.hotkey_listener.HotkeyListener")
         listener = patcher.start()
         self.addCleanup(patcher.stop)
         return listener
@@ -506,7 +506,7 @@ class PairingShowTest(unittest.TestCase):
 
     def test_a_pairing_code_is_shown_in_the_blue_colour(self):
         """The window gets the code and PAIRING_BACKGROUND, not the default red."""
-        from dashboard.popup import PAIRING_BACKGROUND
+        from dashboard.usb.popup import PAIRING_BACKGROUND
         popup = self.FakePopup()
         daemon.pairing_show(popup)("Pairing code for a phone: 123 456")
         self.assertEqual(popup.shown, [("Pairing code for a phone: 123 456", PAIRING_BACKGROUND)])
@@ -832,7 +832,7 @@ class TimerShortcutsTest(unittest.TestCase):
 
     def test_the_timer_shortcuts_call_the_timer_functions(self):
         """A configured shortcut starts/pauses or resets every timer."""
-        from dashboard.widgets import timer
+        from dashboard.usb.widgets import timer
         settings = Config(hotkeys={"next_page": "", "previous_page": "",
                                    "timer_toggle": "ctrl+alt+t", "timer_reset": "ctrl+alt+r"})
         bindings = dict(daemon.hotkey_bindings(settings, PageSwitcher(1)))
@@ -842,7 +842,7 @@ class TimerShortcutsTest(unittest.TestCase):
 
     def test_every_configurable_action_does_something(self):
         """An action offered by the editor but not bound would be a silent trap."""
-        from dashboard.widgets import timer
+        from dashboard.usb.widgets import timer
         # A distinct shortcut for every action of the configuration.
         shortcuts = {action: f"ctrl+alt+f{number}"
                      for number, action in enumerate(config.HOTKEY_ACTIONS, start=1)}
@@ -888,7 +888,7 @@ class BuildDashboardTest(unittest.TestCase):
 
     def test_the_background_is_the_palette_background(self):
         """The screen's background is the palette's BG, set up by then."""
-        from dashboard import palette
+        from dashboard.usb import palette
         self.assertEqual(daemon.build_dashboard(self.settings(), 0).background, palette.BG)
 
 
@@ -1033,7 +1033,7 @@ class ConfigReloaderTest(unittest.TestCase):
         self.watch.remember(config_reload.checksum(self.file))
         # The palette and the shortcut thread are replaced by fakes: the tests check that
         # they are asked, not what they do (see test_palette and StopHotkeysTest).
-        for target in ("dashboard.palette.apply", "dashboard.daemon.restart_hotkeys"):
+        for target in ("dashboard.usb.palette.apply", "dashboard.usb.daemon.restart_hotkeys"):
             patcher = mock.patch(target)
             patcher.start()
             self.addCleanup(patcher.stop)

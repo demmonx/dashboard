@@ -120,7 +120,7 @@ pip install -r requirements.txt
 Start the daemon, which drives the USB screen:
 
 ```powershell
-python -m dashboard.daemon
+python -m dashboard.usb.daemon
 ```
 
 Then open the web dashboard. The metrics service runs inside the daemon by default, on a
@@ -129,7 +129,7 @@ daemon at it:
 
 ```powershell
 python -m dashboard.api.metrics_api
-python -m dashboard.daemon --metrics-url http://127.0.0.1:9000
+python -m dashboard.usb.daemon --metrics-url http://127.0.0.1:9000
 ```
 
 Open <http://127.0.0.1:9000/> in a browser on this computer. The page is the web dashboard.
@@ -265,7 +265,7 @@ not kept, and the page shows why.
 This computer is trusted and needs no code. Another device must pair once:
 
 1. Start the service so that it listens on the local network:
-   `python -m dashboard.api.metrics_api --lan`, or `python -m dashboard.daemon --lan`
+   `python -m dashboard.api.metrics_api --lan`, or `python -m dashboard.usb.daemon --lan`
    (for the service inside the daemon).
 2. On the phone, open `http://<the computer's address>:9000/`. The page asks for a pairing
    code.
@@ -310,7 +310,7 @@ All commands are run from the project folder.
 ### 4.1 The daemon
 
 ```powershell
-python -m dashboard.daemon
+python -m dashboard.usb.daemon
 ```
 
 It reads the configuration, drives the USB screen, and shows the pages. Its options:
@@ -335,7 +335,7 @@ It reads the configuration, drives the USB screen, and shows the pages. Its opti
 To see the image of a page without a screen:
 
 ```powershell
-python -m dashboard.daemon --preview page1.png --page 1
+python -m dashboard.usb.daemon --preview page1.png --page 1
 ```
 
 ### 4.2 The metrics service (REST API)
@@ -378,9 +378,9 @@ processor temperature, for example, needs MSI Afterburner to be running.
 ### 4.4 Starting with Windows
 
 ```powershell
-python -m dashboard.autostart install
-python -m dashboard.autostart status
-python -m dashboard.autostart uninstall
+python -m dashboard.usb.autostart install
+python -m dashboard.usb.autostart status
+python -m dashboard.usb.autostart uninstall
 ```
 
 `install` starts the daemon at each logon, without a console window and without
@@ -426,7 +426,7 @@ valid is reported in a notice on the desktop.
 Converting an older `config.xml` once:
 
 ```powershell
-python -m dashboard.config migrate
+python -m dashboard.usb.config migrate
 ```
 
 ---

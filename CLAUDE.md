@@ -23,8 +23,8 @@ screen, the editor's labels and messages, command-line help, error messages).
   (`python -m coverage run -m unittest discover -s tests -t .`, then
   `python -m coverage report`). Never lower the threshold to make a change pass.
 - Not counted (see `.coveragerc`): the tests themselves and the Windows hardware readers
-  (`dashboard/sensors/dispatcher.py`, `dashboard/hotkey_listener.py`) and the
-  desktop notice window (`dashboard/popup.py`). Keep their
+  (`dashboard/sensors/dispatcher.py`, `dashboard/usb/hotkey_listener.py`) and the
+  desktop notice window (`dashboard/usb/popup.py`). Keep their
   logic thin and move anything testable into a module that is counted (as
   `dashboard/utils/layout.py` does for the editor's geometry, and
   `dashboard/utils/hotkeys.py` for the shortcut parser).
@@ -94,8 +94,8 @@ Do not bypass the hook (`--no-verify`) and do not weaken a check; fix the cause.
 Python: the package `dashboard/` has four parts, and a new module goes in the part it belongs
 to. No Python file lives at the root of the repository.
 
-- `dashboard/`: the USB screen only. The daemon (`daemon.py`, run with
-  `python -m dashboard.daemon`), the screen, the widgets (`widgets/`), the pages, the palette,
+- `dashboard/usb/`: the USB screen part only. The daemon (`daemon.py`, run with
+  `python -m dashboard.usb.daemon`), the screen, the widgets (`widgets/`), the pages, the palette,
   the configuration, the notices and the start-up.
 - `dashboard/api/`: the web API (`python -m dashboard.api.metrics_api`), its client, the
   pairing, the internet data, the checks of the settings, and the built interface (`web_ui/`).
@@ -105,7 +105,7 @@ to. No Python file lives at the root of the repository.
   file, the keyboard shortcut parser, the choice of the system's backend).
 
 Dependencies go one way: `utils/` imports nothing from the project; `sensors/` imports `utils/`;
-`api/` and the USB part import the others. One known exception: `sensors/dispatcher.py` imports
+`api/` and `usb/` import the others. One known exception: `sensors/dispatcher.py` imports
 `api/metrics.py` for the `Readers` structure it fills. Do not add another.
 
 Imports are absolute (`from dashboard.utils.hotkeys import parse`).

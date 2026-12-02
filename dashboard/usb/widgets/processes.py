@@ -8,8 +8,8 @@ wants to know is "the browser uses 30 %", not one line per tab.
 from __future__ import annotations
 
 from dashboard.api import metrics_client
-from dashboard.drawing import bar, card, fit, format_size, get_font
-from dashboard.palette import CYAN, MUTED, TEXT
+from dashboard.usb.drawing import bar, card, fit, format_size, get_font
+from dashboard.usb.palette import CYAN, MUTED, TEXT
 
 from .base import Widget
 

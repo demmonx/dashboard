@@ -26,14 +26,14 @@ OTHER = "other"  # any other system: no implementation is provided
 BACKENDS: dict[str, dict[str, str]] = {
     "sensors": {WINDOWS: "dashboard.sensors.windows",
                 LINUX: "dashboard.sensors.linux"},
-    "audio": {WINDOWS: "dashboard.widgets.audio",
+    "audio": {WINDOWS: "dashboard.usb.widgets.audio",
               LINUX: "dashboard.sensors.audio_linux"},
-    "popup": {WINDOWS: "dashboard.popup",
-              LINUX: "dashboard.popup_linux"},
-    "hotkeys": {WINDOWS: "dashboard.hotkey_listener",
-                LINUX: "dashboard.hotkey_listener_linux"},
-    "autostart": {WINDOWS: "dashboard.autostart",
-                  LINUX: "dashboard.autostart_linux"},
+    "popup": {WINDOWS: "dashboard.usb.popup",
+              LINUX: "dashboard.usb.popup_linux"},
+    "hotkeys": {WINDOWS: "dashboard.usb.hotkey_listener",
+                LINUX: "dashboard.usb.hotkey_listener_linux"},
+    "autostart": {WINDOWS: "dashboard.usb.autostart",
+                  LINUX: "dashboard.usb.autostart_linux"},
 }
 
 # The detected system, kept once it is known: the system does not change while the

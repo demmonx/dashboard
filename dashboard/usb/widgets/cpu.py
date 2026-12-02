@@ -8,8 +8,8 @@ when that is running. Without them, the line shows a dash.
 from __future__ import annotations
 
 from dashboard.api import metrics_client
-from dashboard.palette import MUTED, TEXT
-from dashboard.drawing import fmt, maybe, processor_card, temp_color
+from dashboard.usb.palette import MUTED, TEXT
+from dashboard.usb.drawing import fmt, maybe, processor_card, temp_color
 
 from .base import Widget
 

@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
-from dashboard import autostart
+from dashboard.usb import autostart
 
 NAMESPACE = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 
@@ -32,7 +32,7 @@ class TaskXmlTest(unittest.TestCase):
 
     def build(self, **changes):
         """The XML for a plain case, parsed so that tests can query it."""
-        values = dict(python=Path("C:/Python/pythonw.exe"), arguments="-m dashboard.daemon",
+        values = dict(python=Path("C:/Python/pythonw.exe"), arguments="-m dashboard.usb.daemon",
                       working_dir=Path("C:/projects/dashboard"), user="PC\\me")
         values.update(changes)
         return ET.fromstring(autostart.build_task_xml(**values).split("?>", 1)[1])
@@ -56,7 +56,7 @@ class TaskXmlTest(unittest.TestCase):
         self.assertEqual(action.findtext("t:Command", namespaces=NAMESPACE),
                          str(Path("C:/Python/pythonw.exe")))
         self.assertEqual(action.findtext("t:Arguments", namespaces=NAMESPACE),
-                         "-m dashboard.daemon")
+                         "-m dashboard.usb.daemon")
         self.assertEqual(action.findtext("t:WorkingDirectory", namespaces=NAMESPACE),
                          str(Path("C:/projects/dashboard")))
 
@@ -105,7 +105,7 @@ class HelpersTest(unittest.TestCase):
     def test_daemon_arguments_wait_and_log(self):
         """The daemon waits for the screen and logs to the given file."""
         text = autostart.daemon_arguments([], Path("C:/log dir/daemon.log"))
-        self.assertTrue(text.startswith("-m dashboard.daemon --wait --log "))
+        self.assertTrue(text.startswith("-m dashboard.usb.daemon --wait --log "))
         self.assertIn('"' + str(Path("C:/log dir/daemon.log")) + '"', text)
 
     def test_extra_arguments_are_passed_and_quoted_when_needed(self):
@@ -247,7 +247,7 @@ class LinuxDispatchTest(unittest.TestCase):
         """main() hands the arguments to autostart_linux.main() when the system is Linux."""
         from dashboard.utils import platform_support
         with mock.patch.object(platform_support, "current_os",
-                               return_value=platform_support.LINUX),                 mock.patch("dashboard.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
+                               return_value=platform_support.LINUX),                 mock.patch("dashboard.usb.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
             self.assertEqual(autostart.main(["status"]), 0)
         linux_main.assert_called_once_with(["status"])
         schtasks.assert_not_called()

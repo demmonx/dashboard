@@ -3,8 +3,8 @@
 import inspect
 import unittest
 
-from dashboard import connection_alert
-from dashboard.connection_alert import ConnectionAlert
+from dashboard.usb import connection_alert
+from dashboard.usb.connection_alert import ConnectionAlert
 
 
 # ConnectionAlert is called by the daemon at every failed attempt (every 5 seconds,

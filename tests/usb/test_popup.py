@@ -12,7 +12,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from dashboard import popup
+from dashboard.usb import popup
 
 HWND = 200  # what the fake CreateWindowExW() returns
 WS_VISIBLE = 0x10000000  # the style flag that would show a window as soon as it exists

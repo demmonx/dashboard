@@ -6,13 +6,13 @@ import types
 import unittest
 from unittest import mock
 
-from dashboard import catalog
+from dashboard.usb import catalog
 from dashboard.api import history
-from dashboard import drawing
-from dashboard.widgets import base, graph, processes, timer
+from dashboard.usb import drawing
+from dashboard.usb.widgets import base, graph, processes, timer
 
 from tests.usb.test_widgets import FakeService, options, paint, pixel, served
-from dashboard import palette
+from dashboard.usb import palette
 from dashboard.api import metrics_client
 
 

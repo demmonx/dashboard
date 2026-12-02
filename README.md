@@ -22,7 +22,7 @@ Options > USB screen.
 ## Start
 
     pip install -r requirements.txt
-    python -m dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --metrics-url URL, --help
+    python -m dashboard.usb.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --metrics-url URL, --help
     python -m dashboard.api.metrics_api   # optional: the figures over a REST API (see "Metrics API")
 
 For a step-by-step guide to the web dashboard, the USB screen editor and the Python
@@ -107,7 +107,7 @@ interface are both clients of it:
 - **By default** the API runs inside the daemon, on a free port of `127.0.0.1`: nothing
   to start beside it, and the start-up task works as before.
 - **Shared**: `python -m dashboard.api.metrics_api` (port 9000 by default, `--port`, `--host`),
-  then `python -m dashboard.daemon --metrics-url http://127.0.0.1:9000`.
+  then `python -m dashboard.usb.daemon --metrics-url http://127.0.0.1:9000`.
 
 | Endpoint | Answers |
 |---|---|
@@ -193,12 +193,12 @@ still accepted but does nothing: retrying is now the default.
 
 ## Start with Windows
 
-    python -m dashboard.autostart install      # start the dashboard at each logon
-    python -m dashboard.autostart status       # state, last and next run
-    python -m dashboard.autostart uninstall
+    python -m dashboard.usb.autostart install      # start the dashboard at each logon
+    python -m dashboard.usb.autostart status       # state, last and next run
+    python -m dashboard.usb.autostart uninstall
 
 `install` registers a scheduled task for your account (no administrator rights):
-it runs `pythonw -m dashboard.daemon --wait` from the project folder, without a
+it runs `pythonw -m dashboard.usb.daemon --wait` from the project folder, without a
 console window, 15 seconds after logon, and restarts the daemon if it crashes.
 Extra options go after `install`, for example `install --brightness 80`. With no
 console, messages and errors are written to `%LOCALAPPDATA%\dashboard\daemon.log`
@@ -212,7 +212,7 @@ rights needed):
     .\tools\dashboard.ps1 stop                # stop it (also a copy started by hand)
     .\tools\dashboard.ps1 start
     .\tools\dashboard.ps1 logs -Follow        # watch the log (-Lines 50 for more)
-    .\tools\dashboard.ps1 install             # same as: python -m dashboard.autostart install
+    .\tools\dashboard.ps1 install             # same as: python -m dashboard.usb.autostart install
     .\tools\dashboard.ps1 uninstall
     .\tools\dashboard.ps1 editor              # open the graphical editor
     .\tools\dashboard.ps1 editor -Config my.xml   # ... on a given configuration file
@@ -230,9 +230,9 @@ Each part that differs between systems has one module per system, chosen at star
 
     pip install -r requirements.txt               # python-xlib is installed on Linux only
     sudo apt install lm-sensors dmidecode libnotify-bin pulseaudio-utils libglib2.0-bin   # gdbus
-    python -m dashboard.daemon                # the same options as on Windows
-    python -m dashboard.autostart install     # start at login (~/.config/autostart)
-    python -m dashboard.autostart uninstall
+    python -m dashboard.usb.daemon                # the same options as on Windows
+    python -m dashboard.usb.autostart install     # start at login (~/.config/autostart)
+    python -m dashboard.usb.autostart uninstall
 
 What works: the CPU name, usage and frequency, the temperatures and fan speeds (lm-sensors),
 the NVIDIA card (the driver's NVML library), the RAM speed (dmidecode, needs root: without
@@ -271,14 +271,14 @@ Files of the previous format (`config.xml`, `config.local.xml`) are still read w
 no JSON file is beside them. Convert them once, then the JSON file takes over and the
 XML is ignored:
 
-    python -m dashboard.config migrate                 # config.local.xml, else config.xml
-    python -m dashboard.config migrate config.xml      # or a named file
+    python -m dashboard.usb.config migrate                 # config.local.xml, else config.xml
+    python -m dashboard.usb.config migrate config.xml      # or a named file
 
 The conversion never overwrites a JSON file, and keeps the XML as a backup.
 
 Everything is in the file: the `pages` (each with its `widgets`, a position and
 `options`), the `hotkeys` and the `colors`. Everything is optional, and a missing file
-gives the default widgets. The format is documented in `dashboard/config.py`.
+gives the default widgets. The format is documented in `dashboard/usb/config.py`.
 
 The USB screen's pages are edited in the browser, on the page's **USB screen** tab
 (see "Web interface"), so the JSON never has to be touched by hand:
@@ -303,49 +303,50 @@ Restart the daemon afterwards.
 
 ```
 config.json             the configuration (widgets, colours)
-dashboard/          the USB screen part: run it with python -m dashboard.daemon
-    daemon.py           entry point: refresh loop, reconnection (--wait)
-    usb_screen.py       screen interface (serial protocol, image sending)
-    drawing.py          drawing helpers for the widgets (fonts, cards, bars, number formats)
-    layout.py           rectangles, overlap checks, pushing, free room
-    widgets/            what is shown: one module per kind of widget (they ask the API)
-    catalog.py          the kinds of USB widgets, their sizes and options
-    usb_catalog.py      the same, as data for the browser editor of the USB screen
-    config.py           reads, validates and writes config.json (migrates config.xml)
-    palette.py          colours
-    pages.py            the current page, changeable from any thread
-    reload.py           notices an edit of config.json and applies it
-    connection_alert.py when to warn that the screen was lost (shown until it is back)
-    hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
-    hotkey_listener_linux.py global shortcuts on X11 (python-xlib)
-    popup.py            the notice window in the top-right corner of the desktop (Windows API)
-    popup_linux.py      the notice through the desktop's notifications (notify-send)
-    autostart.py        start-up task on Windows: install, status, uninstall
-    autostart_linux.py  start-up entry on Linux (XDG autostart)
-api/                    the web API: run it with python -m dashboard.api.metrics_api
-    metrics_api.py      the REST API: routes, pairing, settings
-    metrics.py          the collector: samples every figure, computes rates and rankings
-    history.py          recorded values for the graphs, and the rate arithmetic
-    metrics_client.py   what the widgets use to read the API (short timeout and cache)
-    sources.py          internet data (feeds, weather, forecasts), cached
-    feeds.py            RSS and Atom reading, shared by the API and the news widget
-    web.py              downloads from the internet, with their precautions
-    auth.py             pairing codes and sessions (api_sessions.json)
-    pairing_notice.py   the notice that shows a pairing code on the computer
-    web_settings.py     the browser's part of the configuration, checked
-    web_files.py        the files of the browser interface, never outside their folder
-    web_ui/             the built browser interface, served by the API (committed)
-sensors/                the hardware
-    dispatcher.py       the readers of the running system (picks Windows or Linux)
-    windows.py          Windows readers (performance counters, NVML, Afterburner, RTSS)
-    linux.py            Linux readers (/proc, lm-sensors, NVML, dmidecode)
-    audio_linux.py      default audio devices on Linux (pactl)
-    readings.py         finding a figure among the readings of a monitoring program
-    diagnosis.py        the message for each source that gives nothing
-utils/                  shared helpers that depend on nothing else in the project
-    logfile.py          trims the log file at start
-    hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
-    platform_support.py which module of each part is used on this system
+dashboard/              the package: the parts below, plus the package itself
+    usb/                the USB screen part: run it with python -m dashboard.usb.daemon
+        daemon.py       entry point: refresh loop, reconnection (--wait)
+        usb_screen.py   screen interface (serial protocol, image sending)
+        drawing.py      drawing helpers for the widgets (fonts, cards, bars, number formats)
+        layout.py       rectangles, overlap checks, pushing, free room
+        widgets/        what is shown: one module per kind of widget (they ask the API)
+        catalog.py      the kinds of USB widgets, their sizes and options
+        usb_catalog.py  the same, as data for the browser editor of the USB screen
+        config.py       reads, validates and writes config.json (migrates config.xml)
+        palette.py      colours
+        pages.py        the current page, changeable from any thread
+        reload.py       notices an edit of config.json and applies it
+        connection_alert.py when to warn that the screen was lost (shown until it is back)
+        hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
+        hotkey_listener_linux.py global shortcuts on X11 (python-xlib)
+        popup.py        the notice window in the top-right corner of the desktop (Windows API)
+        popup_linux.py  the notice through the desktop's notifications (notify-send)
+        autostart.py    start-up task on Windows: install, status, uninstall
+        autostart_linux.py start-up entry on Linux (XDG autostart)
+    api/                the web API: run it with python -m dashboard.api.metrics_api
+        metrics_api.py  the REST API: routes, pairing, settings
+        metrics.py      the collector: samples every figure, computes rates and rankings
+        history.py      recorded values for the graphs, and the rate arithmetic
+        metrics_client.py what the widgets use to read the API (short timeout and cache)
+        sources.py      internet data (feeds, weather, forecasts), cached
+        feeds.py        RSS and Atom reading, shared by the API and the news widget
+        web.py          downloads from the internet, with their precautions
+        auth.py         pairing codes and sessions (api_sessions.json)
+        pairing_notice.py the notice that shows a pairing code on the computer
+        web_settings.py the browser's part of the configuration, checked
+        web_files.py    the files of the browser interface, never outside their folder
+        web_ui/         the built browser interface, served by the API (committed)
+    sensors/            the hardware
+        dispatcher.py   the readers of the running system (picks Windows or Linux)
+        windows.py      Windows readers (performance counters, NVML, Afterburner, RTSS)
+        linux.py        Linux readers (/proc, lm-sensors, NVML, dmidecode)
+        audio_linux.py  default audio devices on Linux (pactl)
+        readings.py     finding a figure among the readings of a monitoring program
+        diagnosis.py    the message for each source that gives nothing
+    utils/              shared helpers that depend on nothing else in the project
+        logfile.py      trims the log file at start
+        hotkeys.py      parsing of keyboard shortcuts ("ctrl+alt+right")
+        platform_support.py which module of each part is used on this system
 web/                    the browser interface's sources (React, Vite): npm test, npm run build
 tests/                  unit tests, in groups that mirror the packages: usb/, api/, sensors/,
                         utils/, tools/ (python -m unittest discover -s tests -t .)
@@ -357,7 +358,7 @@ docs/uml/               generated UML diagrams (Mermaid)
 
 A widget has a `type`, an `update()` that asks the metrics client for its data (never
 the hardware directly) and a `draw()` in its own image, with (0, 0) at its corner. To add a kind, create a `Widget` subclass
-in `dashboard/widgets/`, list it in `widgets/__init__.py` and describe it
+in `dashboard/usb/widgets/`, list it in `widgets/__init__.py` and describe it
 (size, options) in `catalog.py`.
 
 ## Development rules

@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dashboard import autostart_linux
+from dashboard.usb import autostart_linux
 
 
 class PathsTest(unittest.TestCase):
@@ -92,7 +92,7 @@ class DesktopEntryTest(unittest.TestCase):
         """The Exec line runs the daemon module with --wait, --log and the extra options."""
         exec_line = next(line for line in self.lines if line.startswith("Exec="))
         log = autostart_linux.quote(str(Path("/state/daemon.log")))
-        self.assertEqual(exec_line, f"Exec=/usr/bin/python3 -m dashboard.daemon --wait "
+        self.assertEqual(exec_line, f"Exec=/usr/bin/python3 -m dashboard.usb.daemon --wait "
                                     f"--log {log} --brightness 80")
 
     def test_it_runs_from_the_project_folder(self):

@@ -19,11 +19,11 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageColor, ImageDraw
 
-from dashboard import catalog, palette, widgets
+from dashboard.usb import catalog, palette, widgets
 from dashboard.api import metrics_client
-from dashboard.config import WidgetConfig
-from dashboard.widgets import audio, clock, cpu, disk, gpu, network, ram, weather
-from dashboard.widgets.base import Widget
+from dashboard.usb.config import WidgetConfig
+from dashboard.usb.widgets import audio, clock, cpu, disk, gpu, network, ram, weather
+from dashboard.usb.widgets.base import Widget
 
 
 # Why record texts instead of comparing pictures: a picture changes with the font,

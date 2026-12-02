@@ -1,14 +1,14 @@
 """Start the dashboard automatically when you log in to Windows.
 
-    python -m dashboard.autostart install     # register the start-up task
-    python -m dashboard.autostart status      # is it registered? what did it last do?
-    python -m dashboard.autostart uninstall   # remove it
+    python -m dashboard.usb.autostart install     # register the start-up task
+    python -m dashboard.usb.autostart status      # is it registered? what did it last do?
+    python -m dashboard.usb.autostart uninstall   # remove it
 
 It registers a Windows scheduled task, run at each logon of the current user, that
-starts the daemon (python -m dashboard.daemon --wait) with no console window.
+starts the daemon (python -m dashboard.usb.daemon --wait) with no console window.
 Extra arguments after `install` are passed to the daemon:
 
-    python -m dashboard.autostart install --brightness 80
+    python -m dashboard.usb.autostart install --brightness 80
 
 Why a scheduled task and not the "Startup" folder or the registry's Run key:
 a task can set the working directory (the package is run from the project folder,
@@ -37,9 +37,9 @@ from dashboard.utils import platform_support
 
 TASK_NAME = "USB Dashboard"
 # The project folder: the one that contains the dashboard package. The task
-# starts there, so that `python -m dashboard.daemon` finds the package and
+# starts there, so that `python -m dashboard.usb.daemon` finds the package and
 # config.json.
-PROJECT_DIR = Path(__file__).resolve().parent.parent
+PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 # Seconds to wait after logon before starting: the USB screen, the audio service and
 # the monitoring programs (MSI Afterburner) are not always ready at the very first
 # second, and the daemon has nothing to gain from racing them.
@@ -77,7 +77,7 @@ def daemon_arguments(extra: list[str], log: Path) -> str:
     # the daemon must keep retrying instead of giving up.
     # Quote only what needs it: a path with a space would otherwise be split into
     # two arguments by Windows.
-    parts = ["-m", "dashboard.daemon", "--wait", "--log", f'"{log}"']
+    parts = ["-m", "dashboard.usb.daemon", "--wait", "--log", f'"{log}"']
     parts += [f'"{argument}"' if " " in argument else argument for argument in extra]
     return " ".join(parts)
 
@@ -200,7 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     # of a scheduled task). The system is compared directly, not through the registry:
     # the registry would import this very module again when it runs as __main__.
     if platform_support.current_os() == platform_support.LINUX:
-        from dashboard import autostart_linux
+        from dashboard.usb import autostart_linux
         return autostart_linux.main(argv)
     parser = argparse.ArgumentParser(description="Start the dashboard when you log in to Windows.")
     parser.add_argument("action", choices=("install", "uninstall", "status"))

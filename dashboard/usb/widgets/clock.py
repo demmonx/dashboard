@@ -11,8 +11,8 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from dashboard.drawing import get_font
-from dashboard.palette import ACCENT, MUTED, TEXT
+from dashboard.usb.drawing import get_font
+from dashboard.usb.palette import ACCENT, MUTED, TEXT
 
 from .base import Widget
 
