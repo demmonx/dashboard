@@ -57,8 +57,6 @@ const CATALOG = {
     ] },
     { name: "weather", label: "Weather", width: 240, height: 48, options: [
       { name: "city", label: "City", kind: "text", default: "London", choices: [], minimum: 0, maximum: 0 },
-      { name: "latitude", label: "Latitude", kind: "text", default: "51.5074", choices: [], minimum: 0, maximum: 0 },
-      { name: "longitude", label: "Longitude", kind: "text", default: "-0.1278", choices: [], minimum: 0, maximum: 0 },
     ] },
     { name: "graph", label: "History graph", width: 233, height: 97, options: [
       { name: "metric", label: "Value", kind: "choice", default: "cpu", choices: ["cpu", "gpu", "ram", "net_down", "net_up"], minimum: 0, maximum: 0 },
@@ -164,16 +162,6 @@ describe("option values", () => {
 });
 
 describe("widget rules", () => {
-  it("refuses a weather widget with a latitude and no longitude", () => {
-    const errors = widgetErrors({ id: "w", type: "weather", x: 0, y: 0, options: { city: "Paris", latitude: "48.8", longitude: "" } }, CATALOG);
-    expect(errors.join(" ")).toMatch(/go together/);
-  });
-
-  it("accepts a decimal comma in the coordinates", () => {
-    const errors = widgetErrors({ id: "w", type: "weather", x: 0, y: 0, options: { city: "Paris", latitude: "48,85", longitude: "2,35" } }, CATALOG);
-    expect(errors).toEqual([]);
-  });
-
   it("refuses a feed address that is not web", () => {
     const errors = widgetErrors({ id: "news", type: "rss", x: 0, y: 200, options: { url: "file:///etc/hosts" } }, CATALOG);
     expect(errors.join(" ")).toMatch(/http/);

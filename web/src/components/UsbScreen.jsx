@@ -807,9 +807,6 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
                     onChange={(next) => setOptionsEdit({ ...optionsEdit, options: { ...optionsEdit.options, [option.name]: next }, error: "" })}
                   />
                 ))}
-                {edited?.type === "weather" ? (
-                  <p className="usb-hint">Empty latitude and longitude: the city is looked up by name.</p>
-                ) : null}
                 <datalist id="usb-timezones-edit">
                   {zones.map((zone) => <option key={zone} value={zone} />)}
                 </datalist>

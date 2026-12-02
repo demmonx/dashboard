@@ -55,10 +55,9 @@ export const api = {
   forecast: (place, kind) => request("/forecast", { query: { kind, ...placeQuery(place) } }),
 };
 
-// A place is a city name, or a pair of coordinates (see web_settings.py).
+// A place is named by its city (see web_settings.py): the service finds where the city is.
 export function placeQuery(place) {
-  if (place.city) return { city: place.city };
-  return { latitude: place.latitude, longitude: place.longitude };
+  return { city: place.city };
 }
 
 // A short name for the device being paired, from its browser's identification: it is

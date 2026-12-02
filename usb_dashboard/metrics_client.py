@@ -112,22 +112,13 @@ class MetricsClient:
         """The title and headlines of a news feed, or None if the service cannot give them."""
         return self.get("/feeds", url=url)
 
-    def weather(self, city: str = "", latitude: float | None = None,
-                longitude: float | None = None) -> dict | None:
-        """The current weather of a place, by its name or its coordinates; None if unknown."""
-        return self.get("/weather", **_place(city, latitude, longitude))
+    def weather(self, city: str) -> dict | None:
+        """The current weather of a city; None if unknown or the service cannot give it."""
+        return self.get("/weather", city=city)
 
-    def forecast(self, kind: str, city: str = "", latitude: float | None = None,
-                 longitude: float | None = None) -> dict | None:
-        """The forecast ("hourly" or "daily") of a place; None if it cannot be given."""
-        return self.get("/forecast", kind=kind, **_place(city, latitude, longitude))
-
-
-def _place(city: str, latitude: float | None, longitude: float | None) -> dict[str, str]:
-    """The query parameters of a place: its name, or its coordinates as text."""
-    if city:
-        return {"city": city}
-    return {"latitude": str(latitude), "longitude": str(longitude)}
+    def forecast(self, kind: str, city: str) -> dict | None:
+        """The forecast ("hourly" or "daily") of a city; None if it cannot be given."""
+        return self.get("/forecast", kind=kind, city=city)
 
 
 # The client the widgets use. The daemon sets it once at start-up (see configure);

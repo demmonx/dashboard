@@ -6,7 +6,7 @@ It lives in the same JSON file as the dashboard's pages (config.json), under "we
       "pages": 2,
       "feeds":   [{"name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml"}],
       "places":  [{"name": "Lyon", "city": "Lyon"},
-                  {"name": "Home", "latitude": 45.75, "longitude": 4.85}],
+                  {"name": "Home", "city": "Lyon"}],
       "displays": [
         {"id": "cpu_gauge", "kind": "metric", "source": "cpu", "style": "bar", "page": 0},
         {"id": "c_drive", "kind": "metric", "source": "disk", "style": "disk", "page": 1,
@@ -221,17 +221,9 @@ def check_feed(item: dict) -> None:
 
 
 def check_place(item: dict) -> None:
-    """A place is a city name, or a pair of coordinates."""
+    """A place is named by its city: the service finds where the city is."""
     _text(item.get("name", ""), "place name", NAME_MAX)
-    if "city" in item:
-        _text(item["city"], f"place {item.get('name')!r}: city", NAME_MAX)
-        return
-    try:
-        latitude, longitude = float(item["latitude"]), float(item["longitude"])
-    except (KeyError, TypeError, ValueError):
-        raise ValueError(f"place {item.get('name')!r} needs a city, or a latitude and a longitude") from None
-    if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
-        raise ValueError(f"place {item.get('name')!r}: coordinates out of range")
+    _text(item.get("city", ""), f"place {item.get('name')!r}: city", NAME_MAX)
 
 
 def _check_display(item, feed_names: set[str], place_names: set[str], pages: int = DEFAULT_PAGES) -> dict:

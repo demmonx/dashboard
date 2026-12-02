@@ -44,8 +44,6 @@
           "y": 0,
           "options": {
             "city": "London",
-            "latitude": "51.5074",
-            "longitude": "-0.1278",
             "show_details": true
           }
         },

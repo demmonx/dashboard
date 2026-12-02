@@ -208,7 +208,7 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
         {draft.places.map((place) => (
           <li key={place.name}>
             <strong>{place.name}</strong>{" "}
-            <span className="muted">{place.city ?? `${place.latitude}, ${place.longitude}`}</span>{" "}
+            <span className="muted">{place.city}</span>{" "}
             <button
               type="button"
               className="action action-remove saved-remove"

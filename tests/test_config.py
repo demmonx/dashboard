@@ -190,19 +190,6 @@ class ValidationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             single([WidgetConfig("c", "clock", 0, 0, {"timezone": "Mars/Olympus"})]).check()
 
-    def test_weather_needs_both_coordinates_or_none(self):
-        """Half a position is a mistake: both or neither."""
-        options = {"latitude": "43", "longitude": ""}
-        with self.assertRaises(ValueError):
-            single([WidgetConfig("w", "weather", 0, 0, options)]).check()
-
-    def test_weather_coordinates_must_be_numbers_in_range(self):
-        """Coordinates are numbers within the valid ranges."""
-        for latitude, longitude in (("abc", "1"), ("95", "1"), ("1", "200")):
-            options = {"latitude": latitude, "longitude": longitude}
-            with self.assertRaises(ValueError, msg=(latitude, longitude)):
-                single([WidgetConfig("w", "weather", 0, 0, options)]).check()
-
     def test_weather_city_cannot_be_empty(self):
         """A weather widget needs a city to show."""
         with self.assertRaises(ValueError):
@@ -225,7 +212,7 @@ class LegacyFormatTest(unittest.TestCase):
 
     def test_previous_format_is_converted(self):
         """The old format (city, fields, layout) becomes the default widgets."""
-        xml = ('<dashboard><city name="Nice" latitude="43.7" longitude="7.2"/>'
+        xml = ('<dashboard><city name="Nice"/>'
                "<timezone>Asia/Tokyo</timezone>"
                '<fields><field name="gpu" enabled="false"/>'
                '<field name="cpu.threads" enabled="false"/></fields>'
@@ -464,11 +451,9 @@ class OptionKindsTest(unittest.TestCase):
         self.check("rss", url="https://example.test/feed.xml")
 
     def test_a_forecast_has_the_same_rules_as_the_weather(self):
-        """City and coordinates are validated for the forecast too."""
+        """The city is validated for the forecast too."""
         with self.assertRaises(ValueError):
             self.check("forecast", city=" ")
-        with self.assertRaises(ValueError):
-            self.check("forecast", latitude="10", longitude="")
 
     def test_the_new_options_survive_a_round_trip(self):
         """Choices and numbers are saved and read back unchanged."""
@@ -541,6 +526,15 @@ class JsonFormatTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(ConfigError, "expected true or false"):
                 config.load(self.write(directory, {"pages": [page]}))
+
+    def test_retired_coordinates_of_a_weather_widget_are_dropped(self):
+        """A file written before the coordinates were removed still loads: the city places it."""
+        options = {"city": "Paris", "latitude": "48.85", "longitude": "2.35", "show_details": True}
+        page = {"name": "Main", "widgets": [{"id": "w", "type": "weather", "x": 0, "y": 0, "options": options}]}
+        with tempfile.TemporaryDirectory() as directory:
+            loaded = config.load(self.write(directory, {"pages": [page]}))
+        widget = loaded.pages[0].widgets[0]
+        self.assertEqual(widget.options, {"city": "Paris", "show_details": True})
 
     def test_coordinates_must_be_integers(self):
         """A position given as text is refused."""

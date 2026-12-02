@@ -253,7 +253,7 @@ Open **Options > Settings**. The page is made of cards:
 - **Refresh**: how often the figures are read, from 1 to 60 seconds (2 seconds by default).
 - **News feeds**: the RSS or Atom feeds the feed displays can show. Give each a name and an
   `https://` address. Removing a feed or a place asks for a confirmation first.
-- **Places**: the cities of the weather and forecast displays, by name, or by coordinates.
+- **Places**: the cities of the weather and forecast displays, by name.
 - **USB screen editor**: **On** shows the USB screen entry in the Options menu; **Off** hides it.
   The default is **Off**.
 

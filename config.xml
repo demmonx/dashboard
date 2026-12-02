@@ -9,8 +9,6 @@
       </widget>
       <widget id="weather" type="weather" x="240" y="0">
         <option name="city">London</option>
-        <option name="latitude">51.5074</option>
-        <option name="longitude">-0.1278</option>
         <option name="show_details">true</option>
       </widget>
       <widget id="cpu" type="cpu" x="5" y="52">
