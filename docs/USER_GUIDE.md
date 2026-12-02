@@ -120,16 +120,15 @@ pip install -r requirements.txt
 Start the daemon, which drives the USB screen:
 
 ```powershell
-python -m dashboard.daemon
+python -m dashboard.usb.daemon
 ```
 
-Then open the web dashboard. The metrics service runs inside the daemon by default, on a
-free port of this computer. To use a fixed port, start the service yourself and point the
-daemon at it:
+Then open the web dashboard. The API and the daemon are two separate programs: start the API
+first, then the daemon, which reads the figures from it:
 
 ```powershell
 python -m dashboard.api.metrics_api
-python -m dashboard.daemon --metrics-url http://127.0.0.1:9000
+python -m dashboard.usb.daemon --metrics-url http://127.0.0.1:9000
 ```
 
 Open <http://127.0.0.1:9000/> in a browser on this computer. The page is the web dashboard.
@@ -264,9 +263,8 @@ not kept, and the page shows why.
 
 This computer is trusted and needs no code. Another device must pair once:
 
-1. Start the service so that it listens on the local network:
-   `python -m dashboard.api.metrics_api --lan`, or `python -m dashboard.daemon --lan`
-   (for the service inside the daemon).
+1. Start the API so that it listens on the local network:
+   `python -m dashboard.api.metrics_api --lan`.
 2. On the phone, open `http://<the computer's address>:9000/`. The page asks for a pairing
    code.
 3. On the computer, a notice appears on the desktop with a six-digit code, valid for two
@@ -310,7 +308,7 @@ All commands are run from the project folder.
 ### 4.1 The daemon
 
 ```powershell
-python -m dashboard.daemon
+python -m dashboard.usb.daemon
 ```
 
 It reads the configuration, drives the USB screen, and shows the pages. Its options:
@@ -328,14 +326,12 @@ It reads the configuration, drives the USB screen, and shows the pages. Its opti
 | `--page 2` | page shown at start, or saved by `--preview` (default 1). |
 | `--log FILE` | append messages and errors to a file (useful when started with no console). |
 | `--config FILE.json` | configuration file to use (see section 5). |
-| `--metrics-url URL` | read the figures from a metrics service already running. |
-| `--metrics-port PORT` | port of the service that runs inside the daemon. |
-| `--lan` | let phones and tablets reach the service inside the daemon (see 2.10). |
+| `--metrics-url URL` | the API the figures come from (default `http://127.0.0.1:9000`). |
 
 To see the image of a page without a screen:
 
 ```powershell
-python -m dashboard.daemon --preview page1.png --page 1
+python -m dashboard.usb.daemon --preview page1.png --page 1
 ```
 
 ### 4.2 The metrics service (REST API)
@@ -378,9 +374,9 @@ processor temperature, for example, needs MSI Afterburner to be running.
 ### 4.4 Starting with Windows
 
 ```powershell
-python -m dashboard.autostart install
-python -m dashboard.autostart status
-python -m dashboard.autostart uninstall
+python -m dashboard.usb.autostart install
+python -m dashboard.usb.autostart status
+python -m dashboard.usb.autostart uninstall
 ```
 
 `install` starts the daemon at each logon, without a console window and without
@@ -398,6 +394,16 @@ administrator rights. Options given after `install` are passed to the daemon, fo
 .\tools\dashboard.ps1 start
 .\tools\dashboard.ps1 logs -Follow
 .\tools\dashboard.ps1 editor
+```
+
+`-Service api` picks the web API instead of the USB screen, for any action.
+
+On Linux, `tools/dashboard.sh` does the same (`-s api` for the API):
+
+```bash
+tools/dashboard.sh status
+tools/dashboard.sh -s api restart
+tools/dashboard.sh logs -n 50 -f
 ```
 
 Only one program can use the USB screen. Stop a daemon started by hand before the start-up
@@ -426,7 +432,7 @@ valid is reported in a notice on the desktop.
 Converting an older `config.xml` once:
 
 ```powershell
-python -m dashboard.config migrate
+python -m dashboard.usb.config migrate
 ```
 
 ---

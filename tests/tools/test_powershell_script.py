@@ -14,7 +14,8 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from dashboard import autostart
+from dashboard.utils import autostart
+from dashboard.utils.service import API, USB
 
 SCRIPT = Path(__file__).resolve().parent.parent.parent / "tools" / "dashboard.ps1"
 ACTIONS = ("status", "start", "stop", "restart", "logs", "install", "uninstall", "help")
@@ -42,17 +43,19 @@ class ScriptTextTest(unittest.TestCase):
         """An accented character would be corrupted by Windows PowerShell 5.1."""
         SCRIPT.read_bytes().decode("ascii")  # raises UnicodeDecodeError otherwise
 
-    def test_it_controls_the_task_that_autostart_registers(self):
-        """The task name must be the one dashboard.autostart registers."""
-        self.assertIn(f"$TaskName = '{autostart.TASK_NAME}'", self.text)
+    def test_each_service_controls_the_task_that_autostart_registers(self):
+        """Each service's task name and module must be the ones dashboard.utils registers."""
+        for service in (USB, API):
+            self.assertIn(f"Task = '{service.task}'", self.text)
+            command_module = "dashboard.usb.autostart" if service is USB else "dashboard.api.autostart"
+            self.assertIn(f"Module = '{command_module}'", self.text)
 
-    def test_it_reads_the_log_that_the_daemon_writes(self):
-        """The log path must be the one the start-up task passes to the daemon."""
-        match = re.search(r"Join-Path \$env:LOCALAPPDATA '([^']+)'", self.text)
-        self.assertIsNotNone(match)
-        # Compare the last two parts of the path (folder and file name): the first
-        # part is the user's local application data folder, which differs per machine.
-        self.assertEqual(Path(match.group(1)).parts, autostart.default_log_path().parts[-2:])
+    def test_each_service_reads_the_log_it_writes(self):
+        """Each service's log name must be the one its start-up task passes to the program."""
+        self.assertIn("Join-Path $env:LOCALAPPDATA ('dashboard\\' + $Current.Log)", self.text)
+        for service in (USB, API):
+            self.assertIn(f"Log = '{service.log_name}'", self.text)
+            self.assertEqual(autostart.default_log_path(service).name, service.log_name)
 
     def test_every_action_is_accepted_and_documented(self):
         """Each action is in the parameter's list and has a line in the help."""
@@ -61,9 +64,10 @@ class ScriptTextTest(unittest.TestCase):
             self.assertIn(f"'{action}'", validate)
             self.assertRegex(self.text, rf"(?m)^\s+{action}\s+\S")
 
-    def test_the_daemon_is_recognised_by_its_command_line(self):
-        """Only processes that run the daemon may be stopped, never other Python programs."""
-        self.assertIn(r"dashboard\.daemon", self.text)
+    def test_each_service_is_recognised_by_its_command_line(self):
+        """Only processes that run the service may be stopped, never other Python programs."""
+        self.assertIn(r"Pattern = 'dashboard\.usb\.daemon'", self.text)
+        self.assertIn(r"Pattern = 'dashboard\.api\.metrics_api'", self.text)
 
 
 @unittest.skipIf(POWERSHELL is None, "PowerShell is not available")

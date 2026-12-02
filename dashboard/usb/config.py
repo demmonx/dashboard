@@ -24,7 +24,7 @@ times. Everything is optional: a missing option keeps its default value.
 
 One file is read at run time. The XML files of the previous format (config.xml and
 config.local.xml) are still read when no JSON file is beside them, and
-`python -m dashboard.config migrate` converts them once: the JSON file then
+`python -m dashboard.usb.config migrate` converts them once: the JSON file then
 takes over and the XML is ignored. Saving always writes JSON.
 
 load() must be called before the palette module is imported, since colours are
@@ -55,15 +55,15 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from PIL import ImageColor
 
-from dashboard import catalog
+from dashboard.usb import catalog
 from dashboard.utils import hotkeys
-from dashboard import layout
+from dashboard.usb import layout
 from dashboard.api import web, web_settings
 
 # config.json sits at the root of the project, next to the package. It is the shared
 # configuration, committed with the code: neutral settings that suit anybody (UTC,
 # London...).
-DEFAULT_PATH = Path(__file__).resolve().parent.parent / "config.json"
+DEFAULT_PATH = Path(__file__).resolve().parent.parent.parent / "config.json"
 # config.local.json, next to it, is the owner's own configuration (their city, time
 # zone, layout...). It is ignored by git, so private settings are never published,
 # and it takes precedence over config.json whenever it exists.

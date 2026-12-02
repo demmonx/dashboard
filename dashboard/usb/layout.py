@@ -15,7 +15,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import NamedTuple
 
-from dashboard.catalog import HEIGHT, WIDTH
+from dashboard.usb.catalog import HEIGHT, WIDTH
 
 
 class Box(NamedTuple):

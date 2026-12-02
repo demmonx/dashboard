@@ -2,7 +2,7 @@
 
 The values are read from the configuration once, when this module is imported,
 and exposed as constants (BG, TEXT...) so that drawing code can simply write
-``from dashboard.palette import TEXT``. The consequence is that this module,
+``from dashboard.usb.palette import TEXT``. The consequence is that this module,
 and anything that imports it (the widgets, the drawing helpers), must be imported
 after config.load() has read the user's file; otherwise the defaults of the
 default file are used. daemon.main() takes care of that order.
@@ -22,7 +22,7 @@ the daemon's reload also rebuilds the widgets, which covers the drawing code.
 
 import sys
 
-from dashboard.config import current
+from dashboard.usb.config import current
 
 # The palette as configured: a dictionary of "#rrggbb" strings (or names that
 # Pillow understands), by colour name.
@@ -53,7 +53,7 @@ def apply(colors: dict[str, str]) -> None:
     colour that did not change is left alone. For each one that did, its old value is
     replaced by the new one in every already-loaded dashboard module, wherever a
     module-level name holds exactly that old value: the names imported with
-    ``from dashboard.palette import TEXT`` are then the new colour. If two colour
+    ``from dashboard.usb.palette import TEXT`` are then the new colour. If two colour
     names had the same old value, the later one in _CONSTANTS wins for the modules.
     """
     # The module's own dictionary: the constants are updated through it, so that the

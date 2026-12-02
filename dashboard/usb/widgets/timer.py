@@ -18,8 +18,8 @@ import time
 import weakref
 from collections.abc import Callable
 
-from dashboard.drawing import card, get_font
-from dashboard.palette import ACCENT, ERROR, MUTED, SUCCESS, TEXT
+from dashboard.usb.drawing import card, get_font
+from dashboard.usb.palette import ACCENT, ERROR, MUTED, SUCCESS, TEXT
 
 from .base import Widget
 

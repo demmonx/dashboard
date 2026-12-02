@@ -8,8 +8,8 @@ on the screen.
 from __future__ import annotations
 
 from dashboard.api import metrics_client
-from dashboard.drawing import fit, fmt, get_font, maybe
-from dashboard.palette import ACCENT, CYAN, MUTED, TEXT
+from dashboard.usb.drawing import fit, fmt, get_font, maybe
+from dashboard.usb.palette import ACCENT, CYAN, MUTED, TEXT
 
 from .base import Widget
 

@@ -11,11 +11,11 @@ from unittest import mock
 
 from PIL import Image
 
-from dashboard import config, daemon
-from dashboard import reload as config_reload
-from dashboard.config import Config, Page, WidgetConfig
-from dashboard.pages import PageSwitcher
-from dashboard.usb_screen import HEIGHT, WIDTH
+from dashboard.usb import config, daemon
+from dashboard.usb import reload as config_reload
+from dashboard.usb.config import Config, Page, WidgetConfig
+from dashboard.usb.pages import PageSwitcher
+from dashboard.usb.usb_screen import HEIGHT, WIDTH
 
 
 # The daemon is hard to test as a whole (it needs a screen and a clock), so its
@@ -361,14 +361,11 @@ class MainTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         # main() starts the desktop notice's thread unless told not to: a real one
         # would open a tkinter window during the tests.
-        patcher = mock.patch("dashboard.popup.CornerPopup")
+        patcher = mock.patch("dashboard.usb.popup.CornerPopup")
         self.popup_class = patcher.start()
         self.addCleanup(patcher.stop)
         # main() starts the metrics service in this process unless told otherwise: a
         # real one would read the hardware and keep a thread running during the tests.
-        patcher = mock.patch.object(daemon, "start_metrics")
-        self.start_metrics = patcher.start()
-        self.start_metrics.return_value = None  # no embedded service, so no pairing watch
         self.addCleanup(patcher.stop)
 
     def run_main(self, *arguments):
@@ -407,7 +404,7 @@ class MainTest(unittest.TestCase):
 
     def start_listener(self):
         """Patch the shortcut listener thread; return the mock class."""
-        patcher = mock.patch("dashboard.hotkey_listener.HotkeyListener")
+        patcher = mock.patch("dashboard.usb.hotkey_listener.HotkeyListener")
         listener = patcher.start()
         self.addCleanup(patcher.stop)
         return listener
@@ -506,7 +503,7 @@ class PairingShowTest(unittest.TestCase):
 
     def test_a_pairing_code_is_shown_in_the_blue_colour(self):
         """The window gets the code and PAIRING_BACKGROUND, not the default red."""
-        from dashboard.popup import PAIRING_BACKGROUND
+        from dashboard.usb.popup import PAIRING_BACKGROUND
         popup = self.FakePopup()
         daemon.pairing_show(popup)("Pairing code for a phone: 123 456")
         self.assertEqual(popup.shown, [("Pairing code for a phone: 123 456", PAIRING_BACKGROUND)])
@@ -739,7 +736,6 @@ class LogOptionTest(unittest.TestCase):
             with mock.patch.object(sys, "stdout", sys.stdout), \
                     mock.patch.object(sys, "stderr", sys.stderr), \
                     mock.patch.object(daemon.time, "sleep"), \
-                    mock.patch.object(daemon, "start_metrics"), \
                     mock.patch.object(sys, "argv", ["daemon", "--config", str(config_file),
                                                     "--preview", str(Path(directory) / "p.png"),
                                                     "--log", str(log)]):
@@ -806,33 +802,12 @@ class PageIntervalTest(unittest.TestCase):
 # start one here), not the threads or the hardware behind it.
 
 
-class StartMetricsTest(unittest.TestCase):
-    """start_metrics(): the widgets read a service named on the command line, or one started here."""
-
-    def test_an_external_url_is_used_and_nothing_is_started(self):
-        """With --metrics-url, no service is started in this program."""
-        with mock.patch.object(daemon.metrics_api, "start_embedded") as start, \
-                mock.patch.object(daemon.metrics_client, "configure") as configure:
-            self.assertIsNone(daemon.start_metrics("http://10.0.0.5:9000"))
-        start.assert_not_called()
-        configure.assert_called_once_with("http://10.0.0.5:9000", report=daemon.log)
-
-    def test_without_a_url_the_service_runs_here(self):
-        """The default: the service starts in this process, and the widgets use its address."""
-        server = mock.Mock(url="http://127.0.0.1:50000")
-        with mock.patch.object(daemon.metrics_api, "start_embedded", return_value=server), \
-                mock.patch.object(daemon.metrics_client, "configure") as configure:
-            result = daemon.start_metrics(None)
-        self.assertIs(result, server)
-        configure.assert_called_once_with("http://127.0.0.1:50000", report=daemon.log)
-
-
 class TimerShortcutsTest(unittest.TestCase):
     """The timer actions are bound like the page ones."""
 
     def test_the_timer_shortcuts_call_the_timer_functions(self):
         """A configured shortcut starts/pauses or resets every timer."""
-        from dashboard.widgets import timer
+        from dashboard.usb.widgets import timer
         settings = Config(hotkeys={"next_page": "", "previous_page": "",
                                    "timer_toggle": "ctrl+alt+t", "timer_reset": "ctrl+alt+r"})
         bindings = dict(daemon.hotkey_bindings(settings, PageSwitcher(1)))
@@ -842,7 +817,7 @@ class TimerShortcutsTest(unittest.TestCase):
 
     def test_every_configurable_action_does_something(self):
         """An action offered by the editor but not bound would be a silent trap."""
-        from dashboard.widgets import timer
+        from dashboard.usb.widgets import timer
         # A distinct shortcut for every action of the configuration.
         shortcuts = {action: f"ctrl+alt+f{number}"
                      for number, action in enumerate(config.HOTKEY_ACTIONS, start=1)}
@@ -888,7 +863,7 @@ class BuildDashboardTest(unittest.TestCase):
 
     def test_the_background_is_the_palette_background(self):
         """The screen's background is the palette's BG, set up by then."""
-        from dashboard import palette
+        from dashboard.usb import palette
         self.assertEqual(daemon.build_dashboard(self.settings(), 0).background, palette.BG)
 
 
@@ -1033,7 +1008,7 @@ class ConfigReloaderTest(unittest.TestCase):
         self.watch.remember(config_reload.checksum(self.file))
         # The palette and the shortcut thread are replaced by fakes: the tests check that
         # they are asked, not what they do (see test_palette and StopHotkeysTest).
-        for target in ("dashboard.palette.apply", "dashboard.daemon.restart_hotkeys"):
+        for target in ("dashboard.usb.palette.apply", "dashboard.usb.daemon.restart_hotkeys"):
             patcher = mock.patch(target)
             patcher.start()
             self.addCleanup(patcher.stop)

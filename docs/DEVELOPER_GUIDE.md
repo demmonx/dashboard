@@ -86,7 +86,7 @@ Versions are pinned in `web/package.json` (React 19, Vite, react-grid-layout 1.5
 ### Python
 
 ```powershell
-python -m dashboard.daemon --help          # every option, see USER_GUIDE.md
+python -m dashboard.usb.daemon --help          # every option, see USER_GUIDE.md
 python -m dashboard.api.metrics_api            # the REST API on port 9000
 python -m unittest discover -s tests -t .      # the unit tests
 python -m coverage run -m unittest discover -s tests -t .
@@ -133,7 +133,7 @@ The README has the full list of modules. The main ones:
 
 | Path | What it is |
 |---|---|
-| `dashboard/` | the USB screen part: the daemon, the screen, the widgets, the pages, the configuration |
+| `dashboard/usb/` | the USB screen part: the daemon, the screen, the widgets, the pages, the configuration |
 | `dashboard/api/` | the web API: the routes, the collector, the client, the pairing, the internet data, `web_ui/` |
 | `dashboard/sensors/` | the hardware readers (dispatcher, Windows, Linux) and the readings of the monitoring programs |
 | `dashboard/utils/` | shared helpers that depend on nothing else in the project |
@@ -148,7 +148,7 @@ The README has the full list of modules. The main ones:
 
 A widget of the USB screen is an instance of a kind. Adding a kind takes four steps.
 
-**Step 1: the drawing class.** Create `dashboard/widgets/<name>.py` with a subclass of
+**Step 1: the drawing class.** Create `dashboard/usb/widgets/<name>.py` with a subclass of
 `Widget` (from `widgets/base.py`). Give it a `type` attribute (the name written in the
 configuration), a `size`, and the methods `update()` and `draw()`:
 
@@ -158,7 +158,7 @@ configuration), a `size`, and the methods `update()` and `draw()`:
 from __future__ import annotations
 
 from dashboard.utils.drawing import card, get_font
-from dashboard.palette import TEXT
+from dashboard.usb.palette import TEXT
 
 from .base import Widget
 
@@ -183,9 +183,9 @@ class Uptime(Widget):
 `Widget.__init__` receives the options as a dictionary, already checked against the catalogue.
 
 **Step 2: register the class.** Add it to the tuple of `CLASSES` in
-`dashboard/widgets/__init__.py`.
+`dashboard/usb/widgets/__init__.py`.
 
-**Step 3: describe it.** Add a `WidgetType` to `dashboard/catalog.py`, with its size and
+**Step 3: describe it.** Add a `WidgetType` to `dashboard/usb/catalog.py`, with its size and
 its `Option` entries. An option is `bool`, `text`, `timezone`, `choice` or `int`, and every
 value is kept as a string in the file. The configuration checks the values against these
 rules before anything is drawn or saved, and the editor builds its form from them.
@@ -239,7 +239,7 @@ a device). Each system has its own readers:
 
 ## 8. The REST API
 
-The API is served by `dashboard/api/metrics_api.py` (or inside the daemon). All answers are JSON.
+The API is served by `dashboard/api/metrics_api.py`, a program of its own. All answers are JSON.
 Errors are JSON too: `{"error": "..."}`.
 
 **Access.** Without `--lan` the API listens on this computer only, and nothing else needs a

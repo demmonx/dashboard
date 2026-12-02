@@ -9,8 +9,8 @@ drive letter, so the service reports the total.
 from __future__ import annotations
 
 from dashboard.api import metrics_client
-from dashboard.drawing import bar, card, format_rate, maybe, rows
-from dashboard.palette import ACCENT, ERROR, MUTED, TEXT
+from dashboard.usb.drawing import bar, card, format_rate, maybe, rows
+from dashboard.usb.palette import ACCENT, ERROR, MUTED, TEXT
 
 from .base import Widget
 

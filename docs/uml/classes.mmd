@@ -347,6 +347,15 @@ classDiagram
     }
     class ScreenError {
     }
+    class Service {
+        +task
+        +description
+        +module
+        +log_name
+        +entry
+        +arguments
+        +delay
+    }
     class Sessions {
         -_items
         -_lock

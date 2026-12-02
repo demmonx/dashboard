@@ -12,7 +12,7 @@ import threading
 import unittest
 from unittest import mock
 
-from dashboard import hotkey_listener_linux as listener_linux
+from dashboard.usb import hotkey_listener_linux as listener_linux
 from dashboard.utils.hotkeys import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN
 
 X_SHIFT, X_LOCK, X_CONTROL, X_MOD1, X_MOD2, X_MOD4 = 0x01, 0x02, 0x04, 0x08, 0x10, 0x40

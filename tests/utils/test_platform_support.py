@@ -15,11 +15,11 @@ from dashboard.utils import platform_support
 
 # Modules that exist only on one system: importing them on the other one would break
 # (winreg, pycaw) or is pointless (the notice window's Win32 calls, python-xlib).
-WINDOWS_ONLY = ("dashboard.sensors.windows", "dashboard.popup",
-                "dashboard.hotkey_listener", "dashboard.widgets.audio")
+WINDOWS_ONLY = ("dashboard.sensors.windows", "dashboard.usb.popup",
+                "dashboard.usb.hotkey_listener", "dashboard.usb.widgets.audio")
 LINUX_ONLY = ("dashboard.sensors.linux", "dashboard.sensors.audio_linux",
-              "dashboard.popup_linux", "dashboard.hotkey_listener_linux",
-              "dashboard.autostart_linux")
+              "dashboard.usb.popup_linux", "dashboard.usb.hotkey_listener_linux",
+              "dashboard.utils.autostart_linux")
 
 
 class DetectTest(unittest.TestCase):
@@ -100,10 +100,10 @@ class SelectionTest(unittest.TestCase):
     def test_windows_gets_the_windows_modules(self):
         """Each part on Windows is its Windows module."""
         expected = {"sensors": "dashboard.sensors.windows",
-                    "audio": "dashboard.widgets.audio",
-                    "popup": "dashboard.popup",
-                    "hotkeys": "dashboard.hotkey_listener",
-                    "autostart": "dashboard.autostart"}
+                    "audio": "dashboard.usb.widgets.audio",
+                    "popup": "dashboard.usb.popup",
+                    "hotkeys": "dashboard.usb.hotkey_listener",
+                    "autostart": "dashboard.utils.autostart"}
         for part, module in expected.items():
             with self.subTest(part=part):
                 self.assertEqual(self.select("win32", part).__name__, module)
@@ -112,9 +112,9 @@ class SelectionTest(unittest.TestCase):
         """Each part on Linux is its Linux module."""
         expected = {"sensors": "dashboard.sensors.linux",
                     "audio": "dashboard.sensors.audio_linux",
-                    "popup": "dashboard.popup_linux",
-                    "hotkeys": "dashboard.hotkey_listener_linux",
-                    "autostart": "dashboard.autostart_linux"}
+                    "popup": "dashboard.usb.popup_linux",
+                    "hotkeys": "dashboard.usb.hotkey_listener_linux",
+                    "autostart": "dashboard.utils.autostart_linux"}
         for part, module in expected.items():
             with self.subTest(part=part):
                 self.assertEqual(self.select("linux", part).__name__, module)

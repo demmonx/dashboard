@@ -10,7 +10,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from dashboard import config
+from dashboard.usb import config
 from dashboard.api import auth, history
 from dashboard.api.metrics import Collector, Readers
 from dashboard.api.metrics_api import MAX_BODY_BYTES, Api

@@ -9,7 +9,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
-from dashboard import autostart
+from dashboard.utils import autostart
+from dashboard.utils.service import USB
 
 NAMESPACE = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 
@@ -32,7 +33,7 @@ class TaskXmlTest(unittest.TestCase):
 
     def build(self, **changes):
         """The XML for a plain case, parsed so that tests can query it."""
-        values = dict(python=Path("C:/Python/pythonw.exe"), arguments="-m dashboard.daemon",
+        values = dict(python=Path("C:/Python/pythonw.exe"), arguments="-m dashboard.usb.daemon",
                       working_dir=Path("C:/projects/dashboard"), user="PC\\me")
         values.update(changes)
         return ET.fromstring(autostart.build_task_xml(**values).split("?>", 1)[1])
@@ -42,7 +43,7 @@ class TaskXmlTest(unittest.TestCase):
         root = self.build()
         trigger = root.find("t:Triggers/t:LogonTrigger", NAMESPACE)
         self.assertEqual(trigger.findtext("t:UserId", namespaces=NAMESPACE), "PC\\me")
-        self.assertEqual(trigger.findtext("t:Delay", namespaces=NAMESPACE), autostart.LOGON_DELAY)
+        self.assertEqual(trigger.findtext("t:Delay", namespaces=NAMESPACE), USB.delay)
 
     def test_it_runs_without_elevated_rights(self):
         """No administrator rights are asked for, and it needs the user's desktop."""
@@ -56,7 +57,7 @@ class TaskXmlTest(unittest.TestCase):
         self.assertEqual(action.findtext("t:Command", namespaces=NAMESPACE),
                          str(Path("C:/Python/pythonw.exe")))
         self.assertEqual(action.findtext("t:Arguments", namespaces=NAMESPACE),
-                         "-m dashboard.daemon")
+                         "-m dashboard.usb.daemon")
         self.assertEqual(action.findtext("t:WorkingDirectory", namespaces=NAMESPACE),
                          str(Path("C:/projects/dashboard")))
 
@@ -105,7 +106,7 @@ class HelpersTest(unittest.TestCase):
     def test_daemon_arguments_wait_and_log(self):
         """The daemon waits for the screen and logs to the given file."""
         text = autostart.daemon_arguments([], Path("C:/log dir/daemon.log"))
-        self.assertTrue(text.startswith("-m dashboard.daemon --wait --log "))
+        self.assertTrue(text.startswith("-m dashboard.usb.daemon --wait --log "))
         self.assertIn('"' + str(Path("C:/log dir/daemon.log")) + '"', text)
 
     def test_extra_arguments_are_passed_and_quoted_when_needed(self):
@@ -209,7 +210,7 @@ class MainTest(unittest.TestCase):
         """After installing, the user is told when it starts and where the log is."""
         with mock.patch.object(autostart, "install", return_value=Path("log.txt")) as install:
             status, out, _ = self.run_main("install", "--brightness", "80")
-        install.assert_called_once_with(["--brightness", "80"])
+        install.assert_called_once_with(["--brightness", "80"], USB)
         self.assertEqual(status, 0)
         self.assertIn("log.txt", out)
 
@@ -246,10 +247,11 @@ class LinuxDispatchTest(unittest.TestCase):
     def test_the_command_line_goes_to_the_linux_module(self):
         """main() hands the arguments to autostart_linux.main() when the system is Linux."""
         from dashboard.utils import platform_support
+        from dashboard.utils.service import USB
         with mock.patch.object(platform_support, "current_os",
-                               return_value=platform_support.LINUX),                 mock.patch("dashboard.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
+                               return_value=platform_support.LINUX),                 mock.patch("dashboard.utils.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
             self.assertEqual(autostart.main(["status"]), 0)
-        linux_main.assert_called_once_with(["status"])
+        linux_main.assert_called_once_with(["status"], USB)
         schtasks.assert_not_called()
 
 

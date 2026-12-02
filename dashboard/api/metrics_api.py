@@ -58,7 +58,7 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from dashboard import config, usb_catalog
+from dashboard.usb import config, usb_catalog
 from dashboard.api import auth, history, pairing_notice, web, web_files
 from dashboard.api.metrics import Collector
 from dashboard.api.sources import Sources, UnknownPlace
@@ -450,29 +450,6 @@ def make_server(collector: Collector, host: str, port: int, *, settings_path: Pa
     return MetricsServer((host, port), api)
 
 
-def start_embedded(lan: bool = False, settings_path: Path | None = None,
-                   port: int | None = None) -> MetricsServer:
-    """Start the collector and the API inside this process, in background threads.
-
-    Used by the daemon when no external service is named. On this computer only, a
-    free port is picked unless `port` is given. With `lan`, the API listens on every
-    address, on `port` or else the default port, so that phones and tablets can reach
-    it; the dashboard still uses this computer's address.
-    """
-    # Imported here: the real readers load Windows libraries, which the tests and the
-    # rest of this module do not need.
-    from dashboard.sensors import dispatcher as sensors
-
-    collector = Collector(sensors.default_readers())
-    collector.start()
-    if port is None:
-        port = DEFAULT_PORT if lan else 0
-    host = "0.0.0.0" if lan else "127.0.0.1"
-    server = make_server(collector, host, port, settings_path=settings_path, lan=lan)
-    threading.Thread(target=server.serve_forever, name="metrics-api", daemon=True).start()
-    return server
-
-
 def _start_popup():
     """The notice window of the running system, started; None where it is not available (no desktop)."""
     try:
@@ -497,7 +474,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="configuration file the settings endpoint uses (default: the usual one)")
     parser.add_argument("--no-popup", action="store_true",
                         help="print the pairing codes instead of showing them in a notice window")
+    parser.add_argument("--log", metavar="FILE", type=Path,
+                        help="append the messages to this file (for a start-up task, which has no console)")
     args = parser.parse_args(argv)
+    if args.log:
+        # A start-up task runs with no console, where print() has nowhere to go: the messages
+        # go to the log file instead, and so do the errors.
+        args.log.parent.mkdir(parents=True, exist_ok=True)
+        sys.stdout = sys.stderr = open(args.log, "a", encoding="utf-8", buffering=1)
     from dashboard.sensors import dispatcher as sensors
 
     collector = Collector(sensors.default_readers())
