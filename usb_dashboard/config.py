@@ -56,9 +56,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from PIL import ImageColor
 
 from usb_dashboard import catalog
-from usb_dashboard import hotkeys
-from usb_dashboard import layout
-from usb_dashboard import web, web_settings
+from usb_dashboard.utils import hotkeys
+from usb_dashboard.utils import layout
+from usb_dashboard.api import web, web_settings
 
 # config.json sits at the root of the project, next to the package. It is the shared
 # configuration, committed with the code: neutral settings that suit anybody (UTC,

@@ -18,7 +18,7 @@ import time
 import weakref
 from collections.abc import Callable
 
-from usb_dashboard.drawing import card, get_font
+from usb_dashboard.utils.drawing import card, get_font
 from usb_dashboard.palette import ACCENT, ERROR, MUTED, SUCCESS, TEXT
 
 from .base import Widget

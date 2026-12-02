@@ -5,7 +5,7 @@ Windows, and Linux with an X11 session (see "Linux" below).
 
     pip install -r requirements.txt
     python -m usb_dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --metrics-url URL, --help
-    python -m usb_dashboard.metrics_api   # optional: the figures over a REST API (see "Metrics API")
+    python -m usb_dashboard.api.metrics_api   # optional: the figures over a REST API (see "Metrics API")
 
 For a step-by-step guide to the web dashboard, the USB screen editor and the Python
 programs, see [docs/USER_GUIDE.md](docs/USER_GUIDE.md). To change the code, the principles, the
@@ -41,7 +41,7 @@ Details worth knowing:
 
 - **GPU fan**: read from the NVIDIA driver, with nothing else to install. 0 RPM is
   normal at idle: most cards stop their fans at low load and temperature.
-  `python -m usb_dashboard.sensors` lists every reading the machine offers, to
+  `python -m usb_dashboard.sensors.dispatcher` lists every reading the machine offers, to
   find out why a figure is missing (the CPU temperature needs MSI Afterburner to
   be running, for instance).
 - **History graph**: the figures are recorded all the time by the metrics service
@@ -83,12 +83,12 @@ metrics service, whichever page is shown.
 ## REST API
 
 The figures, the internet data (news, weather, forecasts) and the settings are served
-as JSON by one API (`usb_dashboard/metrics_api.py`). The dashboard and the browser
+as JSON by one API (`usb_dashboard/api/metrics_api.py`). The dashboard and the browser
 interface are both clients of it:
 
 - **By default** the API runs inside the daemon, on a free port of `127.0.0.1`: nothing
   to start beside it, and the start-up task works as before.
-- **Shared**: `python -m usb_dashboard.metrics_api` (port 9000 by default, `--port`, `--host`),
+- **Shared**: `python -m usb_dashboard.api.metrics_api` (port 9000 by default, `--port`, `--host`),
   then `python -m usb_dashboard.daemon --metrics-url http://127.0.0.1:9000`.
 
 | Endpoint | Answers |
@@ -138,7 +138,7 @@ and resized with the mouse or the finger, and it is saved in the configuration.
   address) and the places (a city name).
 
 The page is built from `web/` (React, Vite, react-grid-layout, uPlot) into
-`usb_dashboard/web_ui/`, which is committed, so the dashboard needs no Node.js. To change
+`usb_dashboard/api/web_ui/`, which is committed, so the dashboard needs no Node.js. To change
 the interface, install Node.js, then:
 
 ```powershell
@@ -303,7 +303,7 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
     popup.py            the notice window in the top-right corner of the desktop (Windows API)
     popup_linux.py     the notice through the desktop's notifications (notify-send)
     metrics.py          the collector: samples every figure, computes the rates and the rankings
-    metrics_api.py      the REST API of the figures (python -m usb_dashboard.metrics_api)
+    metrics_api.py      the REST API of the figures (python -m usb_dashboard.api.metrics_api)
     metrics_client.py   what the widgets use to read the API (short timeout and cache)
     sources.py          the internet data of the API (feeds, weather, forecasts), cached
     feeds.py            RSS and Atom reading, with the checks shared by the API and the widget
@@ -319,7 +319,7 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
     drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
     palette.py          colours
 web/                    the browser interface's sources (React, Vite): npm test, npm run build
-usb_dashboard/web_ui/   the built interface, served by the API (committed)
+usb_dashboard/api/web_ui/   the built interface, served by the API (committed)
 tests/                  unit tests (python -m unittest discover -s tests -t .)
                         (test_popup_functional.py opens the real notice window: it runs
                         only with USB_DASHBOARD_GUI_TESTS=1, on a Windows desktop)

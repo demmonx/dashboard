@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react()],
   base: "/",
   build: {
-    outDir: "../usb_dashboard/web_ui",
+    outDir: "../usb_dashboard/api/web_ui",
     emptyOutDir: true,
   },
   // During development ("npm run dev"), the API runs on this computer and the page

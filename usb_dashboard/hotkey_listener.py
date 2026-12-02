@@ -22,7 +22,7 @@ import threading
 from collections.abc import Callable
 from ctypes import wintypes
 
-from usb_dashboard.hotkeys import parse_hotkey
+from usb_dashboard.utils.hotkeys import parse_hotkey
 
 WM_HOTKEY = 0x0312  # the message Windows posts when a registered key is pressed
 # Do not repeat the action while the key is held down: one press, one page.

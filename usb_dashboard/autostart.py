@@ -33,7 +33,7 @@ import tempfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from usb_dashboard import platform_support
+from usb_dashboard.utils import platform_support
 
 TASK_NAME = "USB Dashboard"
 # The project folder: the one that contains the usb_dashboard package. The task

@@ -7,9 +7,9 @@ when that is running. Without them, the line shows a dash.
 
 from __future__ import annotations
 
-from usb_dashboard import metrics_client
+from usb_dashboard.api import metrics_client
 from usb_dashboard.palette import MUTED, TEXT
-from usb_dashboard.drawing import fmt, maybe, processor_card, temp_color
+from usb_dashboard.utils.drawing import fmt, maybe, processor_card, temp_color
 
 from .base import Widget
 

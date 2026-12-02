@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import threading
 
-from usb_dashboard import metrics_client
+from usb_dashboard.api import metrics_client
 from usb_dashboard.palette import CYAN, ERROR, MUTED, TEXT
-from usb_dashboard.drawing import bar, card, fit, get_font, maybe
+from usb_dashboard.utils.drawing import bar, card, fit, get_font, maybe
 
 from .base import Widget
 

@@ -13,7 +13,8 @@ beyond the Python modules it reads from.
 
 from __future__ import annotations
 
-from usb_dashboard import catalog, config, hotkeys, layout
+from usb_dashboard import catalog, config
+from usb_dashboard.utils import hotkeys, layout
 
 # What the browser editor calls each colour of the palette. The keys are the names used
 # in the configuration file (config.DEFAULT_COLORS), which must not change. The labels

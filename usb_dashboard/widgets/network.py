@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from usb_dashboard import metrics_client
-from usb_dashboard.drawing import arrow, card, format_rate, get_font, maybe
+from usb_dashboard.api import metrics_client
+from usb_dashboard.utils.drawing import arrow, card, format_rate, get_font, maybe
 from usb_dashboard.palette import CYAN, SUCCESS, TEXT
 
 from .base import Widget

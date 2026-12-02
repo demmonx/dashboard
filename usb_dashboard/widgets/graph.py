@@ -1,14 +1,14 @@
 """History graph: a curve of the last minutes of one figure (CPU, GPU, RAM, network).
 
 The values are not read here: the metrics service records them all the time (see
-usb_dashboard.history), so that the curve has no holes when its page was hidden.
+usb_dashboard.api.history), so that the curve has no holes when its page was hidden.
 This widget asks the service for them and only draws what it gets.
 """
 
 from __future__ import annotations
 
-from usb_dashboard import metrics_client
-from usb_dashboard.drawing import card, format_rate, get_font, maybe
+from usb_dashboard.api import metrics_client
+from usb_dashboard.utils.drawing import card, format_rate, get_font, maybe
 from usb_dashboard.palette import ACCENT, LINE, MUTED
 
 from .base import Widget

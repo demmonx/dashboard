@@ -87,7 +87,7 @@ Versions are pinned in `web/package.json` (React 19, Vite, react-grid-layout 1.5
 
 ```powershell
 python -m usb_dashboard.daemon --help          # every option, see USER_GUIDE.md
-python -m usb_dashboard.metrics_api            # the REST API on port 9000
+python -m usb_dashboard.api.metrics_api            # the REST API on port 9000
 python -m unittest discover -s tests -t .      # the unit tests
 python -m coverage run -m unittest discover -s tests -t .
 python -m coverage report                      # the coverage figures
@@ -116,14 +116,14 @@ $env:USB_DASHBOARD_GUI_TESTS = "1"; python -m unittest tests.test_popup_function
 cd web
 npm run dev        # Vite's development server; the API must run on 127.0.0.1:9000
 npm test           # vitest, the tests in web/tests/
-npm run build      # writes usb_dashboard/web_ui/, which is committed
+npm run build      # writes usb_dashboard/api/web_ui/, which is committed
 ```
 
 `npm run dev` proxies the API paths (`/settings`, `/metrics`, `/usb`, `/auth`, ...) to
-`http://127.0.0.1:9000`, so start `python -m usb_dashboard.metrics_api` first.
+`http://127.0.0.1:9000`, so start `python -m usb_dashboard.api.metrics_api` first.
 
 **The build output is committed.** After a change to `web/src`, run `npm run build` and commit
-`usb_dashboard/web_ui/` with it, so that the dashboard runs without Node.js.
+`usb_dashboard/api/web_ui/` with it, so that the dashboard runs without Node.js.
 
 ---
 
@@ -134,15 +134,15 @@ The README has the full list of modules. The main ones:
 | Path | What it is |
 |---|---|
 | `usb_dashboard/daemon.py` | the program that drives the USB screen and the notices |
-| `usb_dashboard/metrics.py` | the collector: samples the readers, keeps the history, reports problems |
-| `usb_dashboard/metrics_api.py` | the REST API and the static interface |
+| `usb_dashboard/api/metrics.py` | the collector: samples the readers, keeps the history, reports problems |
+| `usb_dashboard/api/metrics_api.py` | the REST API and the static interface |
 | `usb_dashboard/catalog.py` | the kinds of widgets, their sizes and options (pure data) |
 | `usb_dashboard/config.py` | reads and validates the configuration file |
-| `usb_dashboard/web_settings.py` | validates the documents the web interface saves |
+| `usb_dashboard/api/web_settings.py` | validates the documents the web interface saves |
 | `usb_dashboard/widgets/` | one module per kind of widget |
 | `usb_dashboard/sensors*.py` | the hardware readers (Windows, Linux, and the dispatcher) |
-| `usb_dashboard/platform_support.py` | chooses the module of each system at start-up |
-| `usb_dashboard/diagnosis.py` | the messages shown when a source gives no reading |
+| `usb_dashboard/utils/platform_support.py` | chooses the module of each system at start-up |
+| `usb_dashboard/sensors/diagnosis.py` | the messages shown when a source gives no reading |
 | `web/src/` | the React interface (`App.jsx`, `components/`, the pure logic in `*.js`) |
 | `web/tests/` | the vitest tests of the interface |
 | `tests/` | the unittest tests of the Python code, one `test_<module>.py` per module |
@@ -163,7 +163,7 @@ configuration), a `size`, and the methods `update()` and `draw()`:
 
 from __future__ import annotations
 
-from usb_dashboard.drawing import card, get_font
+from usb_dashboard.utils.drawing import card, get_font
 from usb_dashboard.palette import TEXT
 
 from .base import Widget
@@ -210,7 +210,7 @@ A display of the web dashboard is a different thing from a USB widget: it has a 
 (`metric`, `feed`, `weather`, `forecast`, `processor`, `graphics`, `memory`, `drive`,
 `network`, `audio`, `processes`) and its own card component. To add a kind:
 
-1. **The server.** Add the kind to `KIND_NAMES` in `usb_dashboard/web_settings.py`, and a branch
+1. **The server.** Add the kind to `KIND_NAMES` in `usb_dashboard/api/web_settings.py`, and a branch
    in `_check_display` that checks its options and keeps only the valid ones. Test it in
    `tests/test_web_settings.py`.
 2. **The interface data.** Add it to `KINDS` and `KIND_LABELS` in `web/src/displays.js`, and
@@ -222,7 +222,7 @@ A display of the web dashboard is a different thing from a USB widget: it has a 
 5. **The tests.** Pure functions get vitest cases in `web/tests/`; the server side gets
    unittest cases.
 
-`npm run build` and commit `usb_dashboard/web_ui/` with the change.
+`npm run build` and commit `usb_dashboard/api/web_ui/` with the change.
 
 ---
 
@@ -231,13 +231,13 @@ A display of the web dashboard is a different thing from a USB widget: it has a 
 A reading is a value the metrics service samples (a temperature, a frame rate, a figure of
 a device). Each system has its own readers:
 
-1. Write the reader in `usb_dashboard/sensors_windows.py` or `sensors_linux.py`. Keep it small:
+1. Write the reader in `usb_dashboard/sensors/windows.py` or `sensors_linux.py`. Keep it small:
    it gathers the raw value and returns `None` when the source is missing.
-2. Give the collector the new source in `usb_dashboard/metrics.py` (the `Readers` fields and
+2. Give the collector the new source in `usb_dashboard/api/metrics.py` (the `Readers` fields and
    the figures function), and wire it through `platform_support.py` if the system needs a
    different module.
 3. If the reading can be missing for a known reason (a program that is not running), add a
-   message for it in `usb_dashboard/diagnosis.py`, so that the notice explains what to start.
+   message for it in `usb_dashboard/sensors/diagnosis.py`, so that the notice explains what to start.
 4. Test the logic with fake outputs or fake values, in the module that is counted for coverage.
    Never call the hardware from a test.
 
@@ -245,7 +245,7 @@ a device). Each system has its own readers:
 
 ## 8. The REST API
 
-The API is served by `usb_dashboard/metrics_api.py` (or inside the daemon). All answers are JSON.
+The API is served by `usb_dashboard/api/metrics_api.py` (or inside the daemon). All answers are JSON.
 Errors are JSON too: `{"error": "..."}`.
 
 **Access.** Without `--lan` the API listens on this computer only, and nothing else needs a
@@ -312,6 +312,6 @@ change the code.
 
 - The pre-commit hook must pass. Do not bypass it.
 - Commit the generated files with the code they come from: `docs/uml/` for Python changes,
-  `usb_dashboard/web_ui/` for web changes.
+  `usb_dashboard/api/web_ui/` for web changes.
 - Write commit messages in English, describing the change and why.
 - Keep the user guide and this guide up to date when you change what a user or a developer sees.

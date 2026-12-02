@@ -47,9 +47,10 @@ from typing import TYPE_CHECKING
 
 from PIL import Image, ImageDraw
 
-from usb_dashboard import config, logfile, platform_support
+from usb_dashboard import config
+from usb_dashboard.utils import logfile, platform_support
 from usb_dashboard import reload as config_reload
-from usb_dashboard import metrics_api, metrics_client, pairing_notice
+from usb_dashboard.api import metrics_api, metrics_client, pairing_notice
 from usb_dashboard.connection_alert import ConnectionAlert
 from usb_dashboard.pages import PageSwitcher
 from usb_dashboard.usb_screen import (
@@ -564,7 +565,7 @@ def main() -> None:
                         help="configuration file (default: config.json)")
     parser.add_argument("--metrics-url", metavar="URL",
                         help="read the figures from this metrics service (see "
-                             "python -m usb_dashboard.metrics_api); by default the "
+                             "python -m usb_dashboard.api.metrics_api); by default the "
                              "service runs inside this program")
     parser.add_argument("--metrics-port", type=int, metavar="PORT",
                         help=f"port of the service that runs inside this program (default "

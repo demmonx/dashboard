@@ -8,8 +8,8 @@ drive letter, so the service reports the total.
 
 from __future__ import annotations
 
-from usb_dashboard import metrics_client
-from usb_dashboard.drawing import bar, card, format_rate, maybe, rows
+from usb_dashboard.api import metrics_client
+from usb_dashboard.utils.drawing import bar, card, format_rate, maybe, rows
 from usb_dashboard.palette import ACCENT, ERROR, MUTED, TEXT
 
 from .base import Widget

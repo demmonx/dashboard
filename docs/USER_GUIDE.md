@@ -98,7 +98,7 @@ on a real Linux machine. Please report anything that does not work.
 ### Limitations to know about
 
 - **Figures are missing, not wrong.** When a source is not running, its figure is shown as
-  missing. `python -m usb_dashboard.sensors` lists the readings the computer offers, which
+  missing. `python -m usb_dashboard.sensors.dispatcher` lists the readings the computer offers, which
   helps find the one that is missing.
 - **The GPU fan reads 0 RPM at idle.** Most cards stop their fans at low load: this is normal.
 - **The frame rate is only measured in a game.** RivaTuner measures the game on screen.
@@ -128,7 +128,7 @@ free port of this computer. To use a fixed port, start the service yourself and 
 daemon at it:
 
 ```powershell
-python -m usb_dashboard.metrics_api
+python -m usb_dashboard.api.metrics_api
 python -m usb_dashboard.daemon --metrics-url http://127.0.0.1:9000
 ```
 
@@ -265,7 +265,7 @@ not kept, and the page shows why.
 This computer is trusted and needs no code. Another device must pair once:
 
 1. Start the service so that it listens on the local network:
-   `python -m usb_dashboard.metrics_api --lan`, or `python -m usb_dashboard.daemon --lan`
+   `python -m usb_dashboard.api.metrics_api --lan`, or `python -m usb_dashboard.daemon --lan`
    (for the service inside the daemon).
 2. On the phone, open `http://<the computer's address>:9000/`. The page asks for a pairing
    code.
@@ -341,7 +341,7 @@ python -m usb_dashboard.daemon --preview page1.png --page 1
 ### 4.2 The metrics service (REST API)
 
 ```powershell
-python -m usb_dashboard.metrics_api
+python -m usb_dashboard.api.metrics_api
 ```
 
 It serves the figures, the internet data and the settings as JSON, and the web dashboard
@@ -369,7 +369,7 @@ figures are read.
 ### 4.3 Listing the sensors
 
 ```powershell
-python -m usb_dashboard.sensors
+python -m usb_dashboard.sensors.dispatcher
 ```
 
 Lists every reading the computer offers, which helps when a figure is missing. The
@@ -435,10 +435,10 @@ python -m usb_dashboard.config migrate
 
 | What you see | What to check |
 |---|---|
-| The dashboard says *Waiting for the service* | The service is not running. Start `python -m usb_dashboard.metrics_api`, or the daemon. |
+| The dashboard says *Waiting for the service* | The service is not running. Start `python -m usb_dashboard.api.metrics_api`, or the daemon. |
 | The dashboard says *Pairing needed* | This device is not paired yet. Follow 2.10. |
 | The USB screen stays dark | Another program may use the screen (UsbMonitor, a daemon started by hand). Check the log with `tools\usb_dashboard.ps1 logs`. |
-| A figure is missing or always empty | Run `python -m usb_dashboard.sensors`. Some readings need a driver or a program (see 3). |
+| A figure is missing or always empty | Run `python -m usb_dashboard.sensors.dispatcher`. Some readings need a driver or a program (see 3). |
 | A shortcut does nothing | Another program may already use it. The daemon names it in its log and skips it. |
 | A message starting with *Not saved:* | The server refused the change. The message says why. |
 | *No room left on the last page* | There are five pages, the maximum. Remove a display or a page first. |

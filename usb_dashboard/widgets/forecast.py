@@ -9,8 +9,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from usb_dashboard import metrics_client
-from usb_dashboard.drawing import fmt, get_font
+from usb_dashboard.api import metrics_client
+from usb_dashboard.utils.drawing import fmt, get_font
 from usb_dashboard.palette import CYAN, LINE, MUTED, TEXT
 
 from .base import Widget

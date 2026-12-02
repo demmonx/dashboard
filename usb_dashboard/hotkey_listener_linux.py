@@ -26,7 +26,7 @@ import sys
 import threading
 from collections.abc import Callable
 
-from usb_dashboard.hotkeys import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, _split
+from usb_dashboard.utils.hotkeys import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN, _split
 
 # X11 modifier masks (X.h). Lock is CapsLock, Mod2 is NumLock on the usual keymaps.
 X_SHIFT, X_LOCK, X_CONTROL, X_MOD1, X_MOD2, X_MOD4 = 0x01, 0x02, 0x04, 0x08, 0x10, 0x40
