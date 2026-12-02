@@ -176,7 +176,7 @@ class FakeService:
         self.store = store
         self.answers = {"weather": weather, "forecast": forecast, "feed": feed}
         self.drives_asked = []
-        self.places_asked = []  # (kind, city, latitude, longitude) of each weather or forecast
+        self.places_asked = []  # (kind, city) of each weather or forecast asked
         self.feeds_asked = []
 
     def metrics(self):
@@ -196,14 +196,14 @@ class FakeService:
         """The values of the store over the window, as the real client returns them."""
         return self.store.series(metric, seconds) if self.store else []
 
-    def weather(self, city="", latitude=None, longitude=None):
+    def weather(self, city):
         """The weather answer given to the test (None: the service gives nothing)."""
-        self.places_asked.append(("weather", city, latitude, longitude))
+        self.places_asked.append(("weather", city))
         return self.answers["weather"]
 
-    def forecast(self, kind, city="", latitude=None, longitude=None):
+    def forecast(self, kind, city):
         """The forecast answer given to the test."""
-        self.places_asked.append((kind, city, latitude, longitude))
+        self.places_asked.append((kind, city))
         return self.answers["forecast"]
 
     def feed(self, url):
@@ -575,19 +575,9 @@ class WeatherTest(unittest.TestCase):
                          (9.4, 77, 4.2, "Overcast"))
 
     def test_a_city_is_asked_by_name(self):
-        """Without coordinates, the service looks the city up."""
-        widget = self.make(city="London", latitude="", longitude="")
-        self.assertEqual(widget.service.places_asked, [("weather", "London", None, None)])
-
-    def test_coordinates_are_asked_when_given(self):
-        """With coordinates, no lookup by name."""
-        widget = self.make(city="London", latitude="51.5", longitude="-0.12")
-        self.assertEqual(widget.service.places_asked, [("weather", "", 51.5, -0.12)])
-
-    def test_coordinates_accept_a_point_or_a_comma(self):
-        """As typed on a French keyboard too."""
-        widget = self.make(city="Paris", latitude="48,85", longitude="2.35")
-        self.assertEqual((widget.latitude, widget.longitude), (48.85, 2.35))
+        """The city is what the service is asked for: it finds the place itself."""
+        widget = self.make(city="London")
+        self.assertEqual(widget.service.places_asked, [("weather", "London")])
 
     def test_no_answer_keeps_the_last_values(self):
         """A lost connection leaves the last weather on the screen."""

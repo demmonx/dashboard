@@ -18,8 +18,8 @@ Read endpoints (GET):
                                 (metric: cpu, gpu, ram, net_down or net_up)
 - /disk?drive=C:                percent used of one drive (null if not available)
 - /feeds?url=https://...        title and headlines of a news feed (cached 5 minutes)
-- /weather?latitude=&longitude= or ?city=   current weather (cached 10 minutes)
-- /forecast?latitude=&longitude=&kind=hourly|daily   the forecast (cached 10 minutes)
+- /weather?city=   current weather of a city (cached 10 minutes)
+- /forecast?city=&kind=hourly|daily   the forecast of a city (cached 10 minutes)
 
 Settings (a session is needed unless the request comes from this computer):
 
@@ -60,7 +60,7 @@ from pathlib import Path
 
 from usb_dashboard import auth, config, history, pairing_notice, usb_catalog, web, web_files
 from usb_dashboard.metrics import Collector
-from usb_dashboard.sources import Sources, UnknownPlace, check_coordinates
+from usb_dashboard.sources import Sources, UnknownPlace
 
 DEFAULT_PORT = 9000
 # A drive as the user writes it: "C", "C:", "c:\" all name the same drive.
@@ -106,16 +106,6 @@ def _first(query: dict[str, list[str]], name: str) -> str | None:
     """The first value of a query parameter, or None when it is absent."""
     values = query.get(name)
     return values[0] if values else None
-
-
-def _number(text: str | None, name: str) -> float:
-    """A coordinate from the query (a decimal comma is accepted); RequestError if invalid."""
-    if text is None:
-        raise RequestError(400, f"{name} is missing")
-    try:
-        return float(text.replace(",", "."))
-    except ValueError:
-        raise RequestError(400, f"{name} must be a number") from None
 
 
 class Api:
@@ -222,21 +212,14 @@ class Api:
         return 200, self._upstream(lambda: self.sources.feed(url), "the feed")
 
     def _location(self, query: dict[str, list[str]]) -> tuple[float, float]:
-        """The coordinates asked for, or the ones of a city looked up by its name."""
-        latitude, longitude = _first(query, "latitude"), _first(query, "longitude")
-        if latitude is None and longitude is None:
-            city = (_first(query, "city") or "").strip()
-            if not city:
-                raise RequestError(400, "give latitude and longitude, or a city")
-            try:
-                return self._upstream(lambda: self.sources.locate(city), "the place search")
-            except UnknownPlace as error:
-                raise RequestError(404, str(error)) from None
-        number_lat, number_lon = _number(latitude, "latitude"), _number(longitude, "longitude")
+        """The place named in the query, found by the service (the city's name is what is given)."""
+        city = (_first(query, "city") or "").strip()
+        if not city:
+            raise RequestError(400, "give a city")
         try:
-            return check_coordinates(number_lat, number_lon)
-        except ValueError as error:
-            raise RequestError(400, str(error)) from None
+            return self._upstream(lambda: self.sources.locate(city), "the place search")
+        except UnknownPlace as error:
+            raise RequestError(404, str(error)) from None
 
     def _weather(self, query: dict[str, list[str]]) -> tuple[int, dict]:
         """The current weather of a place."""

@@ -79,28 +79,16 @@ class Forecast(Widget):
     def __init__(self, options) -> None:
         super().__init__(options)
         self.city = str(options["city"]).strip()
-        self.latitude = self._number(options["latitude"])
-        self.longitude = self._number(options["longitude"])
         self.daily = options["mode"] == "daily"
         self.count = int(options["count"])
         # The last answer of the service, kept as received: the columns are worked out
         # at draw time, because "the current hour" moves while the answer stays the same.
         self.answer: dict | None = None
 
-    @staticmethod
-    def _number(text) -> float | None:
-        """Read a coordinate (decimal point or comma); None if it is empty."""
-        text = str(text).strip().replace(",", ".")
-        return float(text) if text else None
-
     def update(self) -> None:
         """Ask the API for the forecast; keep the last answer when it gives none."""
         kind = "daily" if self.daily else "hourly"
-        if self.latitude is not None and self.longitude is not None:
-            answer = metrics_client.default().forecast(kind, latitude=self.latitude,
-                                                       longitude=self.longitude)
-        else:
-            answer = metrics_client.default().forecast(kind, city=self.city)
+        answer = metrics_client.default().forecast(kind, city=self.city)
         if answer is not None:
             self.answer = answer
 

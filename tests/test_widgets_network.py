@@ -99,16 +99,11 @@ class ForecastWidgetTest(unittest.TestCase):
         widget.service = service
         return widget
 
-    def test_coordinates_accept_a_decimal_comma(self):
-        """As typed on a French keyboard."""
-        widget = forecast.Forecast(options("forecast", latitude="43,6", longitude=""))
-        self.assertEqual((widget.latitude, widget.longitude), (43.6, None))
-
     def test_the_mode_picks_hours_or_days(self):
         """Hourly by default; daily when the mode says so."""
-        widget = self.make(answer={"x": 1}, city="Lyon", latitude="", longitude="")
-        self.assertEqual(widget.service.places_asked, [("hourly", "Lyon", None, None)])
-        daily = self.make(answer={"x": 1}, city="Lyon", mode="daily", latitude="", longitude="")
+        widget = self.make(answer={"x": 1}, city="Lyon")
+        self.assertEqual(widget.service.places_asked, [("hourly", "Lyon")])
+        daily = self.make(answer={"x": 1}, city="Lyon", mode="daily")
         self.assertEqual(daily.service.places_asked[0][0], "daily")
 
     def test_the_answer_is_kept(self):

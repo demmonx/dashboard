@@ -76,6 +76,10 @@ LEGACY_LOCAL_PATH = LOCAL_PATH.with_suffix(".xml")
 # refused rather than misread.
 FORMAT_VERSION = 1
 
+# Options that were removed from the catalogue, per kind of widget. A file that still names them
+# is read without them, so an existing configuration keeps working.
+RETIRED_OPTIONS = {"weather": ("latitude", "longitude"), "forecast": ("latitude", "longitude")}
+
 
 def default_path() -> Path:
     """The configuration file used when none is named: the first one that exists.
@@ -483,6 +487,10 @@ def _widget_from_json(item) -> WidgetConfig:
     schema = {option.name: option for option in catalog.TYPES[kind].options}
     options = {}
     for option_name, value in _object(item, "options").items():
+        # Options that were removed from the catalogue: a file that still has them is read,
+        # and they are dropped (the city alone places a weather or a forecast widget).
+        if option_name in RETIRED_OPTIONS.get(kind, ()):
+            continue
         option = schema.get(option_name)
         if option is None:
             # Refused rather than ignored, as in the XML reader: a typo would otherwise
@@ -622,21 +630,8 @@ def _check_options(widget: WidgetConfig) -> None:
     # importing the widgets (and, with them, the Windows hardware readers).
     if widget.type in ("weather", "forecast"):
         city = str(widget.options["city"]).strip()
-        latitude = str(widget.options["latitude"]).strip()
-        longitude = str(widget.options["longitude"]).strip()
         if not city:
             raise ValueError(f"widget {widget.id!r}: the city is empty")
-        # Both or neither: without coordinates the city is looked up by name, but
-        # half a position is a mistake.
-        if bool(latitude) != bool(longitude):
-            raise ValueError(f"widget {widget.id!r}: latitude and longitude go together")
-        try:
-            # Accept a decimal comma, as typed on a French keyboard.
-            numbers = [float(value.replace(",", ".")) for value in (latitude, longitude) if value]
-        except ValueError:
-            raise ValueError(f"widget {widget.id!r}: invalid latitude or longitude") from None
-        if numbers and not (-90 <= numbers[0] <= 90 and -180 <= numbers[1] <= 180):
-            raise ValueError(f"widget {widget.id!r}: latitude or longitude out of range")
     # A news feed is downloaded: only web addresses, never a local file.
     if widget.type == "rss":
         try:
@@ -689,9 +684,6 @@ def _apply_legacy(config: Config, root: ET.Element) -> None:
     if city is not None and "weather" in by_id:
         options = by_id["weather"].options
         options["city"] = city.get("name", options["city"])
-        # Coordinates left out meant "look the city up": do not keep the default city's.
-        options["latitude"] = city.get("latitude", "")
-        options["longitude"] = city.get("longitude", "")
     timezone = (root.findtext("timezone") or "").strip()
     if timezone and "clock" in by_id:
         by_id["clock"].options["timezone"] = timezone

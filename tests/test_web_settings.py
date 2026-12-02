@@ -83,13 +83,9 @@ class RefusalTest(unittest.TestCase):
         """Two feeds with the same name cannot be told apart."""
         self.refused(section(feeds=[FEED, dict(FEED)]), "called")
 
-    def test_a_place_needs_a_city_or_coordinates(self):
-        """Half a position is not a place."""
-        self.refused(section(places=[{"name": "X", "latitude": 45.0}]), "needs a city")
-
-    def test_coordinates_must_be_on_the_earth(self):
-        """A latitude of 120 is refused."""
-        self.refused(section(places=[{"name": "X", "latitude": 120, "longitude": 0}]), "out of range")
+    def test_a_place_needs_a_city(self):
+        """A place is named by its city: coordinates alone are not accepted."""
+        self.refused(section(places=[{"name": "X", "latitude": 45.0, "longitude": 4.8}]), "city")
 
     def test_a_metric_source_must_exist(self):
         """Unknown sources are refused, with the list of the valid ones."""

@@ -149,9 +149,7 @@ export function removeFeed(web, name) {
   };
 }
 
-// A place is a city name, or a pair of coordinates typed with a point or a comma.
-// A place is found by its city name: the form no longer takes coordinates. Places saved
-// with coordinates before still work (the server accepts them).
+// A place is found by its city name: the form takes only the city.
 export function addPlace(web, { name, city }) {
   const named = cleanName(name, "place", web.places.map((place) => place.name));
   if (named.error) return { error: named.error };

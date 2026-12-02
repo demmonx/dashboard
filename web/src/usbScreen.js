@@ -101,8 +101,8 @@ export function optionError(option, value) {
   return null; // free text: any value is accepted
 }
 
-// The messages for the rules that concern a kind of widget as a whole (the city and the
-// coordinates of a weather widget, the address of a feed, the drive letter of a disk).
+// The messages for the rules that concern a kind of widget as a whole (the city of a weather
+// widget, the address of a feed, the drive letter of a disk).
 // They mirror config.py's _check_options; an unknown kind is reported by the caller.
 function kindErrors(widget) {
   const options = widget.options || {};
@@ -110,20 +110,6 @@ function kindErrors(widget) {
   const errors = [];
   if (widget.type === "weather" || widget.type === "forecast") {
     if (!text("city")) errors.push("the city is empty");
-    const latitude = text("latitude");
-    const longitude = text("longitude");
-    if (Boolean(latitude) !== Boolean(longitude)) {
-      errors.push("latitude and longitude go together");
-    } else if (latitude) {
-      // A decimal comma is accepted, as typed on a French keyboard.
-      const lat = Number(latitude.replace(",", "."));
-      const lon = Number(longitude.replace(",", "."));
-      if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-        errors.push("invalid latitude or longitude");
-      } else if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
-        errors.push("latitude or longitude out of range");
-      }
-    }
   }
   if (widget.type === "rss" && !/^https?:\/\/\S+$/i.test(text("url"))) {
     errors.push("the feed address must start with http:// or https://");

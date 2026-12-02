@@ -150,9 +150,6 @@ classDiagram
         +city
         +count
         +daily
-        +latitude
-        +longitude
-        -_number(text)
         +update()
         +columns()
         +draw(draw)
@@ -205,8 +202,8 @@ classDiagram
         +history(metric, seconds)
         +disk_percent(drive)
         +feed(url)
-        +weather(city, latitude, longitude)
-        +forecast(kind, city, latitude, longitude)
+        +weather(city)
+        +forecast(kind, city)
     }
     class MetricsServer {
         +daemon_threads
@@ -419,11 +416,8 @@ classDiagram
         +city
         +humidity
         +label
-        +latitude
-        +longitude
         +temperature
         +wind
-        -_number(text)
         +update()
         +draw(draw)
     }

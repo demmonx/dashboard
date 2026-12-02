@@ -109,7 +109,7 @@ class FeedRouteTest(ApiTest):
 
 
 class WeatherRouteTest(ApiTest):
-    """/weather and /forecast: by coordinates, or by the name of a city."""
+    """/weather and /forecast: by the name of a city."""
 
     CURRENT = {"current": {"temperature_2m": 12.5, "relative_humidity_2m": 80,
                            "wind_speed_10m": 9.0, "weather_code": 61}}
@@ -117,29 +117,15 @@ class WeatherRouteTest(ApiTest):
     def setUp(self):
         """The current weather answer is ready for the first test."""
         super().setUp()
+        self.answers["geocoding"] = {"results": [{"latitude": 48.85, "longitude": 2.35}]}
         self.answers["forecast?latitude=48.85"] = self.CURRENT
 
-    def test_the_current_weather_of_coordinates(self):
+    def test_the_current_weather_of_a_city(self):
         """Temperature, humidity, wind, and the sky's label from its WMO code."""
-        status, body = self.handle("/weather", {"latitude": ["48.85"], "longitude": ["2.35"]})
+        status, body = self.handle("/weather", {"city": ["Paris"]})
         self.assertEqual(status, 200)
         self.assertEqual(body, {"temperature": 12.5, "humidity": 80, "wind": 9.0,
                                 "label": "Light rain"})
-
-    def test_a_decimal_comma_is_accepted(self):
-        """The coordinates may be typed with a comma."""
-        status, _ = self.handle("/weather", {"latitude": ["48,85"], "longitude": ["2,35"]})
-        self.assertEqual(status, 200)
-
-    def test_coordinates_out_of_range_are_refused(self):
-        """A latitude of 200 is not a place."""
-        status, _ = self.handle("/weather", {"latitude": ["200"], "longitude": ["2"]})
-        self.assertEqual(status, 400)
-
-    def test_a_missing_coordinate_is_refused(self):
-        """Half a position is a mistake."""
-        status, _ = self.handle("/weather", {"latitude": ["48.85"]})
-        self.assertEqual(status, 400)
 
     def test_a_city_is_looked_up_then_its_weather_is_asked(self):
         """By name: the place is found once, then the weather is read."""
@@ -163,18 +149,17 @@ class WeatherRouteTest(ApiTest):
     def test_a_forecast_of_hours_and_of_days(self):
         """The two kinds of forecast are the Open-Meteo answers, one URL each."""
         # Keys that only the forecast URLs contain: "&daily=" and "&hourly=".
-        self.answers = {"&daily=": {"daily": {"time": []}},
+        self.answers = {"geocoding": {"results": [{"latitude": 48.85, "longitude": 2.35}]},
+                        "&daily=": {"daily": {"time": []}},
                         "&hourly=": {"hourly": {"time": []}}}
-        _, daily = self.handle("/forecast", {"latitude": ["48.85"], "longitude": ["2.35"],
-                                             "kind": ["daily"]})
-        _, hourly = self.handle("/forecast", {"latitude": ["48.85"], "longitude": ["2.35"]})
+        _, daily = self.handle("/forecast", {"city": ["Paris"], "kind": ["daily"]})
+        _, hourly = self.handle("/forecast", {"city": ["Paris"]})
         self.assertIn("daily", daily)
         self.assertIn("hourly", hourly)  # hourly is the default kind
 
     def test_an_unknown_kind_is_refused(self):
         """Only hourly and daily exist."""
-        status, _ = self.handle("/forecast", {"latitude": ["1"], "longitude": ["1"],
-                                              "kind": ["monthly"]})
+        status, _ = self.handle("/forecast", {"city": ["Paris"], "kind": ["monthly"]})
         self.assertEqual(status, 400)
 
 
@@ -349,12 +334,10 @@ class ClientTokenTest(unittest.TestCase):
         with mock.patch.object(client, "get", return_value={"ok": 1}) as get:
             client.feed("https://a.example/rss")
             client.weather(city="Lyon")
-            client.weather(latitude=45.7, longitude=4.8)
             client.forecast("daily", city="Lyon")
         self.assertEqual(get.call_args_list[0], mock.call("/feeds", url="https://a.example/rss"))
         self.assertEqual(get.call_args_list[1], mock.call("/weather", city="Lyon"))
-        self.assertEqual(get.call_args_list[2], mock.call("/weather", latitude="45.7", longitude="4.8"))
-        self.assertEqual(get.call_args_list[3], mock.call("/forecast", kind="daily", city="Lyon"))
+        self.assertEqual(get.call_args_list[2], mock.call("/forecast", kind="daily", city="Lyon"))
 
 
 class PairingRouteTest(ApiTest):

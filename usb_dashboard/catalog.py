@@ -70,8 +70,6 @@ TYPES: dict[str, WidgetType] = {t.name: t for t in (
     WidgetType("weather", "Weather", (240, 48), (
         Option("city", "City", "text", "London"),
         # Text rather than numbers: an empty field means "look the city up".
-        Option("latitude", "Latitude", "text", "51.5074"),
-        Option("longitude", "Longitude", "text", "-0.1278"),
         Option("show_details", "Humidity and wind", "bool", True),
     )),
     WidgetType("cpu", "Processor", (233, 97), (
@@ -127,8 +125,6 @@ TYPES: dict[str, WidgetType] = {t.name: t for t in (
     # Full width: a forecast is a row of columns, and six of them need the room.
     WidgetType("forecast", "Forecast", (471, 68), (
         Option("city", "City", "text", "London"),
-        Option("latitude", "Latitude", "text", "51.5074"),
-        Option("longitude", "Longitude", "text", "-0.1278"),
         Option("mode", "Forecast", "choice", "hourly", choices=("hourly", "daily")),
         Option("count", "Columns", "int", "6", minimum=2, maximum=8),
     )),

@@ -263,8 +263,8 @@ pairing endpoints. The sessions are listed and revoked from the computer only.
 | `GET /history` | `metric` (`cpu`, `gpu`, `ram`, `net_down`, `net_up`), `seconds` (1 to the maximum) | `{"metric", "seconds", "values"}`, oldest first. 400 for a bad value. |
 | `GET /disk` | `drive`, for example `C:` | the percentage used, or `null` when the drive cannot be read |
 | `GET /feeds` | `url` (`http` or `https`) | the title and headlines of a feed, kept five minutes. 502 when the source does not answer. |
-| `GET /weather` | `latitude` and `longitude`, or `city` | the current weather of a place, kept ten minutes. 404 for an unknown city. |
-| `GET /forecast` | `latitude`, `longitude`, `kind` (`hourly` or `daily`) | the forecast, kept ten minutes |
+| `GET /weather` | `city` | the current weather of a city, kept ten minutes. 404 for an unknown city. |
+| `GET /forecast` | `city`, `kind` (`hourly` or `daily`) | the forecast of a city, kept ten minutes |
 | `GET /usb/catalog` | | the kinds of USB widgets, with their sizes and options (the editor's data) |
 | `GET /settings` | | the whole configuration document |
 | `PUT /settings` | the document as JSON body (at most 1 MB) | the saved document. A refused document returns 400 with the reason. |

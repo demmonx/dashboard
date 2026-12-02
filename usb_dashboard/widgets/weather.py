@@ -22,9 +22,6 @@ class Weather(Widget):
     def __init__(self, options) -> None:
         super().__init__(options)
         self.city = str(options["city"]).strip()
-        # Empty coordinates: the API looks the city up by its name.
-        self.latitude = self._number(options["latitude"])
-        self.longitude = self._number(options["longitude"])
         # None until the first answer: draw() shows dashes meanwhile.
         self.temperature: float | None = None
         self.humidity: float | None = None
@@ -32,19 +29,9 @@ class Weather(Widget):
         # The text shown until data arrives, or for ever if the service is down.
         self.label = "Weather unavailable"
 
-    @staticmethod
-    def _number(text) -> float | None:
-        """Read a coordinate (decimal point or comma); None if it is empty."""
-        text = str(text).strip().replace(",", ".")
-        return float(text) if text else None
-
     def update(self) -> None:
         """Ask the API for the weather; keep the last values when it gives none."""
-        if self.latitude is not None and self.longitude is not None:
-            answer = metrics_client.default().weather(latitude=self.latitude,
-                                                      longitude=self.longitude)
-        else:
-            answer = metrics_client.default().weather(city=self.city)
+        answer = metrics_client.default().weather(city=self.city)
         if answer is None:
             return  # the service is down, or the city is unknown: keep what is shown
         self.temperature = answer.get("temperature")

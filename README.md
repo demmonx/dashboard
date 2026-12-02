@@ -21,7 +21,7 @@ time zones, the weather of two cities, two drives...).
 | Kind | Shows | Options |
 |---|---|---|
 | `clock` | time and date | time zone, date |
-| `weather` | weather of a city (Open-Meteo) | city, latitude, longitude, humidity and wind |
+| `weather` | weather of a city (Open-Meteo) | city, humidity and wind |
 | `cpu` | usage, frequency, temperature, threads | which lines |
 | `gpu` | usage, frequency, temperature, fan speed, FPS | which lines |
 | `ram` | memory used | |
@@ -31,11 +31,10 @@ time zones, the weather of two cities, two drives...).
 | `graph` | a curve of the last minutes of CPU, GPU, RAM or network traffic | value, minutes (1-60) |
 | `processes` | the programs using the most CPU or memory | sort by, rows (1-5) |
 | `timer` | a countdown or a stopwatch, driven by shortcuts | label, mode, minutes, beep, beep_count, beep_seconds |
-| `forecast` | the next hours or days of a city (Open-Meteo) | city, latitude, longitude, hourly/daily, columns |
+| `forecast` | the next hours or days of a city (Open-Meteo) | city, hourly/daily, columns |
 | `rss` | the latest headlines of an RSS or Atom feed | feed address, title, up to 10 headlines, refresh |
 
-Without latitude and longitude, the city of the weather and forecast widgets is looked
-up by name. The last five kinds (graph to rss) are not in the default layout: add them from
+The city of the weather and forecast widgets is looked up by name. The last five kinds (graph to rss) are not in the default layout: add them from
 the editor, which finds them room.
 
 Details worth knowing:
@@ -100,7 +99,7 @@ interface are both clients of it:
 | `/history?metric=cpu&seconds=600` | recorded values, oldest first (`cpu`, `gpu`, `ram`, `net_down`, `net_up`) |
 | `/disk?drive=C:` | percent used of a drive (`null` if Windows cannot read it) |
 | `/feeds?url=https://…` | title and headlines of a news feed (kept five minutes) |
-| `/weather?latitude=&longitude=` or `?city=` | current weather of a place (kept ten minutes) |
+| `/weather?city=` | current weather of a city (kept ten minutes) |
 | `/forecast?kind=hourly` or `daily`, and a place | the forecast (kept ten minutes) |
 | `GET /settings`, `PUT /settings` | the whole configuration document (see "Configuration") |
 
@@ -136,7 +135,7 @@ and resized with the mouse or the finger, and it is saved in the configuration.
 - **Layouts**: one for the computer and one for the tablet. A phone shows the displays
   stacked in their order, without moving them.
 - **Settings**: the paired devices (listed and removable), the news feeds (name and `https://`
-  address) and the places (a city name, or coordinates).
+  address) and the places (a city name).
 
 The page is built from `web/` (React, Vite, react-grid-layout, uPlot) into
 `usb_dashboard/web_ui/`, which is committed, so the dashboard needs no Node.js. To change
