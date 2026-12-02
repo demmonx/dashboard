@@ -41,26 +41,6 @@
   margin: 0;
 }
 
-/* Each card's page selector: small, in the top-right corner of the card. */
-.grid-cell {
-  position: relative;
-}
-.page-picker {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  z-index: 2;
-  max-width: 110px;
-  padding: 2px 6px;
-  font: inherit;
-  font-size: 0.72rem;
-  color: var(--muted);
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  cursor: pointer;
-}
-
 /* The carousel: the pages in a row, only one visible. The viewport clips the row, so a page
    never scrolls the page sideways. */
 .carousel {
@@ -153,7 +133,9 @@
   border-color: transparent;
 }
 .dashboard-bar button.add-widget {
-  background: var(--success);
+  background: color-mix(in srgb, var(--success) 30%, var(--card));
+  border: 1px solid color-mix(in srgb, var(--success) 60%, transparent);
+  color: var(--text);
 }
 .dashboard-bar button.remove-empty {
   background: var(--accent);
@@ -226,4 +208,26 @@
   gap: 8px;
   justify-content: flex-end;
   margin-top: 4px;
+}
+
+/* A card the pointer can carry: the whole card is the handle, so the cursor shows a grab. */
+.grid-cell.movable {
+  touch-action: none;
+  cursor: grab;
+}
+.grid-cell.carried {
+  z-index: 3;
+  cursor: grabbing;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+/* The info mark beside Add widget: the explanation of the unlocked dashboard, as a tooltip. */
+.dashboard-info {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--muted);
+  cursor: help;
 }

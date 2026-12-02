@@ -95,11 +95,22 @@
   width: 100%;
 }
 
+/* A check box and its label side by side: the global label rule stacks its children. */
 .usb-check {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 6px;
   font-size: 0.9rem;
+}
+
+/* The global input rule (a 40 px box with padding) would make a check box a tall field; a check
+   box keeps its own small size, so that its label sits beside it. */
+.usb-check input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
 }
 
 .usb-options {
@@ -122,6 +133,7 @@
 
 .usb-screen {
   position: relative;
+  box-sizing: border-box;
   width: 100%;
   max-width: 720px;
   background: var(--usb-bg, #000);
@@ -404,4 +416,168 @@
   background: var(--error);
   color: #111;
   cursor: pointer;
+}
+
+/* The USB editor's buttons follow the rest of the interface: the add buttons are the green
+   plus of Settings (.add-green in shell.css), the edit buttons are blue, the remove buttons
+   are a red trash icon. The three icon buttons of the Pages list share one size. */
+/* Edit (the page name): a softened blue tint, as the Settings buttons: readable, not glaring. */
+.usb-layout .usb-arrange {
+  background: color-mix(in srgb, var(--cyan) 16%, var(--card));
+  border-color: color-mix(in srgb, var(--cyan) 45%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.usb-layout .usb-arrange:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cyan) 26%, var(--card));
+}
+
+/* Add, edit and remove side by side in one row, icon only, the same size. */
+/* The add, edit and remove icons of the pages, centred in the block and on one line. */
+.usb-layout .usb-action-pair {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+}
+
+/* The Pages list: each row can be dragged with the pointer. touch-action stops the tablet from
+   scrolling the page while a row is held. */
+.usb-page-item {
+  position: relative;
+}
+
+.usb-page-item.dragging {
+  z-index: 2;
+  opacity: 0.92;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.usb-page-button {
+  touch-action: none;
+  cursor: grab;
+}
+
+.usb-page-button:active {
+  cursor: grabbing;
+}
+
+/* The line where a dragged page would be dropped. */
+.usb-page-item.usb-drop-before::before,
+.usb-page-item.usb-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.usb-page-item.usb-drop-before::before {
+  top: -3px;
+}
+
+.usb-page-item.usb-drop-after::after {
+  bottom: -3px;
+}
+
+/* The Add and Edit popups: a narrow box with the field, the error and the two buttons. */
+.usb-popup {
+  width: min(360px, 90vw);
+  box-sizing: border-box;
+}
+
+.usb-popup form {
+  display: grid;
+  gap: 12px;
+}
+
+/* The widgets of the preview are buttons, so the global button rules (a 40 px minimum height,
+   centred content) would stretch a short widget into its neighbours: reset them here. Their
+   place and size come from the inline percentages. */
+.usb-layout .usb-box {
+  display: block;
+  min-height: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  line-height: 1.2;
+}
+
+/* The order hint of the Pages heading: a small information mark, the explanation on hover. */
+.usb-info {
+  display: inline-grid;
+  place-items: center;
+  margin-left: 4px;
+  color: var(--muted);
+  cursor: help;
+  vertical-align: middle;
+}
+
+/* The widget rows: the name, then the yellow edit and the red remove buttons, small and side by
+   side. The add button sits beside the Widgets title. */
+.usb-widget-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.usb-widget-row > .usb-widget-button {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* Use defaults: a clearly yellow button, a stronger tint than the move buttons, so that it does not
+   read as grey. */
+.usb-layout .usb-defaults {
+  background: color-mix(in srgb, var(--warning) 38%, var(--card));
+  border-color: var(--warning);
+  color: var(--text);
+}
+.usb-layout .usb-defaults:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--warning) 48%, var(--card));
+}
+.usb-layout .usb-defaults:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The headings of the USB editor's panels: the icon, the title, then a button or an information
+   mark, all spaced by the same gap as the rest of the interface. */
+.usb-layout .usb-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.usb-layout .usb-heading .usb-info {
+  margin-left: 0;
+}
+.usb-layout .usb-heading .add-inline,
+.usb-layout .usb-heading .action {
+  margin-left: 0;
+}
+
+/* The page buttons of the Pages list are centred, their name in the middle of the button. */
+.usb-page-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+/* The page drop-down list, used above four pages: it takes the width of the Pages block. */
+.usb-layout .usb-page-select {
+  width: 100%;
+}
+
+/* The add popup lays out its options like the options panel: each label beside its field, and
+   each check box on its own row (the stacked label rule above would turn a check box into a column). */
+.usb-stack .usb-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
 }

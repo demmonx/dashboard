@@ -127,7 +127,8 @@ def _problems_of(utility, performance, afterburner, readers, memory, network, di
         "network": network is not None,
         "disk": disk is not None,
         "processes": bool(processes),
-        "audio": any(item["name"] != "No device" for item in audio_figures(audio)),
+        # `audio` is already the figures (dictionaries), not the raw readings.
+        "audio": any(item["name"] != "No device" for item in audio),
     })
 
 
@@ -139,8 +140,19 @@ def _safely(source: Callable, default):
     """
     try:
         return source()
-    except Exception:  # noqa: BLE001  (any failure of any source)
+    except Exception as error:  # noqa: BLE001  (any failure of any source)
+        # The reason is written once for each source and each distinct error, so that a
+        # reader that always fails is visible in the log without flooding it.
+        name = getattr(source, "__qualname__", repr(source))
+        reason = f"{type(error).__name__}: {error}"
+        if _failures.get(name) != reason:
+            _failures[name] = reason
+            print(f"reader {name} failed: {reason}", flush=True)
         return default
+
+
+# The last failure written for each reader, see _safely.
+_failures: dict[str, str] = {}
 
 
 def cpu_figures(utility: float | None, performance: float | None,

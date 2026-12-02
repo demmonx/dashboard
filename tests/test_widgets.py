@@ -9,6 +9,7 @@ break when a font or a coordinate changes.
 """
 
 import contextlib
+import io
 import sys
 import types
 import unittest
@@ -467,6 +468,16 @@ class AudioTest(unittest.TestCase):
             found = audio.audio_devices()
         utilities.CreateDevice.assert_called_once_with(raw)
         self.assertEqual(found[0][1], "Wrapped")
+
+    def test_the_reason_of_a_missing_device_is_written_once(self):
+        """A failing direction says why, and the same reason is not written again."""
+        audio._reported.clear()
+        modules, utilities = fake_pycaw(None, FakeDevice("Mic", 0.2))
+        out = io.StringIO()
+        with mock.patch.dict(sys.modules, modules), mock.patch("sys.stdout", out):
+            audio.audio_devices()
+            audio.audio_devices()
+        self.assertEqual(out.getvalue().count("audio output unavailable"), 1)
 
     def test_missing_devices_are_reported(self):
         """No device, or a COM error: "No device" and no crash."""

@@ -33,6 +33,18 @@ def ensure_com() -> None:
     _com.ready = True
 
 
+# The last reason written for each direction, so that a repeated failure is not logged again.
+_reported: dict[str, str] = {}
+
+
+def _report_missing(kind: str, error: Exception) -> None:
+    """Write why a direction has no device, unless the same reason was already written."""
+    reason = f"{type(error).__name__}: {error}"
+    if _reported.get(kind) != reason:
+        _reported[kind] = reason
+        print(f"audio {kind.lower()} unavailable: {reason}", flush=True)
+
+
 def audio_devices() -> list[tuple[str, str, float | None, bool]]:
     """Return (kind, name, volume %, muted) for the default output and input."""
     # Imported here, not at the top: pycaw loads COM libraries, which is slow and
@@ -58,9 +70,12 @@ def audio_devices() -> list[tuple[str, str, float | None, bool]]:
             devices.append((kind, device.FriendlyName,
                             volume.GetMasterVolumeLevelScalar() * 100,
                             bool(volume.GetMute())))
-        except Exception:  # no device, or COM error
+        except Exception as error:  # no device, or COM error
             # Deliberately broad: COM raises many unrelated exception types, and a
-            # missing microphone must not take the whole dashboard down.
+            # missing microphone must not take the whole dashboard down. The reason is
+            # written to the log, once for each distinct reason, so that a silent failure
+            # in the daemon can be told apart from a machine without a device.
+            _report_missing(kind, error)
             devices.append((kind, "No device", None, False))
     return devices
 

@@ -57,6 +57,28 @@ Run `python tools/generate_uml.py` after changing classes, signatures or imports
 and commit the result with the code. The pre-commit hook does it automatically
 and `python tools/check_rules.py uml` fails if a diagram is out of date.
 
+## 5. Buttons: one colour and one size for each action
+
+Every action button of the web interface uses the classes of `web/src/actions.css`. Do not
+write colours or sizes for an action button in another stylesheet, and do not copy the rule of
+another screen.
+
+- **Edit**: `action action-edit` (yellow, a tint of the warning colour).
+- **Remove or delete**: `action action-remove` (red, a tint of the error colour).
+- **Add**: `action action-add` (green, a tint of the success colour, like edit and remove).
+- **Size**: an icon-only action button is 30 by 30 pixels (the size of the edit button). The
+  class sets it; do not override it.
+- **Cancel** (every dialog and popup): `action-cancel` (yellow, the same as edit).
+- **Apply** (a text button that sends a change to the device): `action-apply` (orange, a tint of
+  the accent colour). The confirm button of an add popup (Add) uses the same class.
+- **Save of an edit popup or panel** (the pencil's dialogs: a widget's options, a page's name, a
+  display's options): `action-apply`, the same look as Apply, labelled Save.
+- **Other text buttons** (Confirm, Arrange automatically, Use defaults, Apply) keep the
+  classes of their screen: `primary`, `ghost`, or the tinted text buttons of `usbScreen.css`.
+
+When a new action button is added, it gets these classes from the start. Do not make a
+separate pass to harmonise the buttons afterwards.
+
 ## Before a commit
 
 1. `python tools/generate_uml.py` (regenerates `docs/uml/`).

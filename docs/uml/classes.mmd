@@ -109,23 +109,14 @@ classDiagram
         +restored()
     }
     class CornerPopup {
-        +api
-        +background
-        +brush
-        +font
-        +hwnd
-        +requests
-        +text
-        +visible
+        -_id
+        -_lock
+        -_reported
+        -_run
+        +start()
         +show(text, background)
         +hide()
-        +run()
-        +window_procedure(hwnd, message, wparam, lparam)
-        +use_background(color)
-        +serve()
-        +place(text)
-        +measure(text)
-        +paint(hwnd)
+        -_report(message)
     }
     class Cpu {
         +type
@@ -195,7 +186,9 @@ classDiagram
         +clear()
     }
     class HotkeyListener {
+        -_stop
         +bindings
+        +stop()
         +run()
     }
     class MetricsClient {

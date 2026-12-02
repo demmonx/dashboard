@@ -1,11 +1,15 @@
 # usb-dashboard
 
 PC dashboard for a 3.5" USB screen (Turing Smart Screen, USB ID 1A86:5722).
-Windows only.
+Windows, and Linux with an X11 session (see "Linux" below).
 
     pip install -r requirements.txt
     python -m usb_dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --metrics-url URL, --help
     python -m usb_dashboard.metrics_api   # optional: the figures over a REST API (see "Metrics API")
+
+For a step-by-step guide to the web dashboard, the USB screen editor and the Python
+programs, see [docs/USER_GUIDE.md](docs/USER_GUIDE.md). To change the code, the principles, the
+tests, how to add a widget and the REST API reference are in [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md).
 
 ## Widgets
 
@@ -200,6 +204,39 @@ Only one program can use the screen and the shortcuts: stop a daemon started by 
 before the task starts, and close UsbMonitor (35inchENG), which may also start with
 Windows.
 
+## Linux
+
+Runs on an X11 session (GNOME or KDE, not Wayland) with PulseAudio or PipeWire.
+Each part that differs between systems has one module per system, chosen at start-up
+(`platform_support.py`); the Windows code is unchanged.
+
+    pip install -r requirements.txt               # python-xlib is installed on Linux only
+    sudo apt install lm-sensors dmidecode libnotify-bin pulseaudio-utils libglib2.0-bin   # gdbus
+    python -m usb_dashboard.daemon                # the same options as on Windows
+    python -m usb_dashboard.autostart install     # start at login (~/.config/autostart)
+    python -m usb_dashboard.autostart uninstall
+
+What works: the CPU name, usage and frequency, the temperatures and fan speeds (lm-sensors),
+the NVIDIA card (the driver's NVML library), the RAM speed (dmidecode, needs root: without
+it the figure shows as unknown), the default audio devices and their volume (pactl), the
+red and blue notices (through the desktop's notification service, so the colour is not
+set: the words tell the two apart), the global shortcuts (X11 grabs), the start at login
+and the log file (`~/.local/state/usb-dashboard/daemon.log`).
+
+What does not: MSI Afterburner and RivaTuner are Windows programs, so there is no frame
+rate and no Afterburner readings. Global shortcuts do not work on Wayland. The notice is
+placed by the desktop, not in the top-right corner.
+
+The screen is a serial device: add your user to the `dialout` group (then log in again),
+or install a udev rule for the USB ID 1A86:5722, for example in
+`/etc/udev/rules.d/99-usb-dashboard.rules`:
+
+    SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="5722", MODE="0660", GROUP="dialout"
+
+Linux support has been written and unit-tested with fake command outputs, but not run
+on a real Linux machine yet: the X11 grabs, the notifications and the lm-sensors and
+pactl parsing need a first check on one.
+
 ## Configuration
 
 The configuration is one JSON file. Two files can exist, and the program uses the
@@ -255,12 +292,16 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
     catalog.py          the kinds of widgets, their sizes and options
     config.py           reads, validates and writes config.json (migrates config.xml)
     layout.py           rectangles, overlap checks, pushing, free room
-    autostart.py        start-up task: install, status, uninstall
+    autostart.py        start-up task on Windows: install, status, uninstall
+    autostart_linux.py  start-up entry on Linux (XDG autostart)
+    platform_support.py which module of each part is used on this system
     pages.py            the current page, changeable from any thread
     hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
     hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
+    hotkey_listener_linux.py global shortcuts on X11 (python-xlib)
     connection_alert.py when to warn that the screen was lost (shown until it is back)
     popup.py            the notice window in the top-right corner of the desktop (Windows API)
+    popup_linux.py     the notice through the desktop's notifications (notify-send)
     metrics.py          the collector: samples every figure, computes the rates and the rankings
     metrics_api.py      the REST API of the figures (python -m usb_dashboard.metrics_api)
     metrics_client.py   what the widgets use to read the API (short timeout and cache)
@@ -271,7 +312,10 @@ usb_dashboard/          the application (run it with python -m usb_dashboard.<mo
     web_settings.py     the browser's part of the configuration, checked for the file and the API
     web_files.py        the files of the browser interface, never outside their folder
     history.py          recorded values for the graphs, and the rate arithmetic
-    sensors.py          Windows readers (performance counters, NVML, Afterburner, RTSS)
+    sensors.py          the readers of the running system (dispatcher)
+    sensors_windows.py Windows readers (performance counters, NVML, Afterburner, RTSS)
+    sensors_linux.py   Linux readers (/proc, lm-sensors, NVML, dmidecode)
+    audio_linux.py     default audio devices on Linux (pactl)
     drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
     palette.py          colours
 web/                    the browser interface's sources (React, Vite): npm test, npm run build

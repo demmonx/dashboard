@@ -95,11 +95,15 @@ DEFAULT_PAGE = 0
 COLUMNS = {"desktop": 12, "tablet": 8}
 
 
+# The USB screen editor is hidden until the owner turns it on in Settings.
+DEFAULT_USB_SCREEN = False
+
+
 def default() -> dict:
     """An empty browser section: nothing configured yet."""
     return {"feeds": [], "places": [], "displays": [], "layouts": {},
             "refresh_seconds": DEFAULT_REFRESH_SECONDS, "pages": DEFAULT_PAGES,
-            "usb_screen": True}
+            "usb_screen": DEFAULT_USB_SCREEN}
 
 
 def check(section) -> dict:
@@ -130,7 +134,7 @@ def check(section) -> dict:
     refresh = _refresh_seconds(section.get("refresh_seconds", DEFAULT_REFRESH_SECONDS))
     return {"feeds": [dict(item) for item in feeds], "places": [dict(item) for item in places],
             "displays": checked, "layouts": layouts, "refresh_seconds": refresh, "pages": pages,
-            "usb_screen": _switch(section.get("usb_screen", True), "web.usb_screen")}
+            "usb_screen": _switch(section.get("usb_screen", DEFAULT_USB_SCREEN), "web.usb_screen")}
 
 
 def _switch(value, name: str) -> bool:

@@ -33,6 +33,8 @@ import tempfile
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from usb_dashboard import platform_support
+
 TASK_NAME = "USB Dashboard"
 # The project folder: the one that contains the usb_dashboard package. The task
 # starts there, so that `python -m usb_dashboard.daemon` finds the package and
@@ -194,6 +196,12 @@ def status() -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     """The command line: install, uninstall or status. Returns the exit status."""
+    # On Linux the same command line is served by autostart_linux (an XDG entry instead
+    # of a scheduled task). The system is compared directly, not through the registry:
+    # the registry would import this very module again when it runs as __main__.
+    if platform_support.current_os() == platform_support.LINUX:
+        from usb_dashboard import autostart_linux
+        return autostart_linux.main(argv)
     parser = argparse.ArgumentParser(description="Start the dashboard when you log in to Windows.")
     parser.add_argument("action", choices=("install", "uninstall", "status"))
     # Whatever follows is for the daemon (for example --brightness 80). REMAINDER

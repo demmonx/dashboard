@@ -490,10 +490,10 @@ def start_embedded(lan: bool = False, settings_path: Path | None = None,
 
 
 def _start_popup():
-    """The Windows notice window, started; None where it is not available (no desktop)."""
+    """The notice window of the running system, started; None where it is not available (no desktop)."""
     try:
-        from usb_dashboard.popup import CornerPopup
-        popup = CornerPopup()
+        from usb_dashboard import platform_support
+        popup = platform_support.backend("popup").CornerPopup()
         popup.start()
         return popup
     except Exception:  # noqa: BLE001  (no desktop, no window: the codes are printed instead)
@@ -527,7 +527,8 @@ def main(argv: list[str] | None = None) -> int:
     if popup is not None:
         # Imported here, with the window: the pairing codes are blue, the connection
         # alert stays red (see popup.py).
-        from usb_dashboard.popup import PAIRING_BACKGROUND
+        from usb_dashboard import platform_support
+        PAIRING_BACKGROUND = platform_support.backend("popup").PAIRING_BACKGROUND
         pairing_notice.watch(server.api.pairing,
                              lambda text: popup.show(text, PAIRING_BACKGROUND), popup.hide)
     else:

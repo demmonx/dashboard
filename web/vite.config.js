@@ -15,7 +15,7 @@ export default defineConfig({
   // reaches it through the same origin.
   server: {
     proxy: {
-      "^/(health|system|metrics|history|disk|feeds|weather|forecast|settings)": "http://127.0.0.1:9000",
+      "^/(health|system|metrics|history|disk|feeds|weather|forecast|settings|usb|auth)": "http://127.0.0.1:9000",
     },
   },
   test: {

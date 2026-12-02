@@ -240,5 +240,18 @@ class MainTest(unittest.TestCase):
             autostart.main(["explode"])
 
 
+class LinuxDispatchTest(unittest.TestCase):
+    """On Linux, the same command line is served by autostart_linux (the Windows task is not touched)."""
+
+    def test_the_command_line_goes_to_the_linux_module(self):
+        """main() hands the arguments to autostart_linux.main() when the system is Linux."""
+        from usb_dashboard import platform_support
+        with mock.patch.object(platform_support, "current_os",
+                               return_value=platform_support.LINUX),                 mock.patch("usb_dashboard.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
+            self.assertEqual(autostart.main(["status"]), 0)
+        linux_main.assert_called_once_with(["status"])
+        schtasks.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -126,3 +126,32 @@ export function pointerX(event) {
 export function isBeyondRight(x, right) {
   return typeof x === "number" && typeof right === "number" && x > right;
 }
+
+// Which edge of the grid a pointer at horizontal position `x` is over: -1 within `width` pixels of
+// the left edge, 1 within `width` of the right one, 0 elsewhere. It turns the page while a display
+// is carried there.
+export function edgeDirection(x, left, right, width) {
+  if (typeof x !== "number") return 0;
+  if (x < left + width) return -1;
+  if (x > right - width) return 1;
+  return 0;
+}
+
+// The grid cell under a point, given in pixels from the grid's top-left corner. The columns are as
+// wide as react-grid-layout draws them: the grid's width less the margins between columns, shared
+// by the columns. Rows are `rowStep` pixels apart (row height plus margin).
+export function cellAt(x, y, { gridWidth, columns, margin, rowStep }) {
+  const colWidth = (gridWidth - margin * (columns - 1)) / columns;
+  const step = colWidth + margin;
+  return {
+    x: Math.max(0, Math.round(x / step)),
+    y: Math.max(0, Math.round(y / rowStep)),
+  };
+}
+
+// The stored positions with one display moved to the given place: its old entry is replaced, the
+// others are kept as they are. Used to draw a display the pointer carries.
+export function withPlacement(stored, placement) {
+  const others = (stored || []).filter((item) => item.id !== placement.id);
+  return [...others, { id: placement.id, x: placement.x, y: placement.y, w: placement.w, h: placement.h }];
+}

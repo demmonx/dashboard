@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleAlert,
+  Clock,
   Cloud,
   CloudSun,
   Cpu,
@@ -21,6 +22,9 @@ import {
   KeyRound,
   Keyboard,
   Layers,
+  List,
+  Info,
+  LayoutGrid,
   Laptop,
   LayoutDashboard,
   Lock,
@@ -37,7 +41,9 @@ import {
   Save,
   Settings,
   Thermometer,
+  Timer,
   Trash2,
+  Volume2,
   Wind,
   Wifi,
   WifiOff,
@@ -70,12 +76,32 @@ export const STYLE_ICONS = {
   rates: Wind,
 };
 
+// The icon of each kind of widget of the USB screen, keyed by the widget type. A type that is
+// not here falls back to the generic widgets icon in the editor.
+export const WIDGET_ICONS = {
+  clock: Clock,
+  weather: CloudSun,
+  forecast: CalendarClock,
+  cpu: Cpu,
+  gpu: Monitor,
+  ram: MemoryStick,
+  disk: HardDrive,
+  network: Network,
+  audio: Volume2,
+  graph: Activity,
+  processes: List,
+  timer: Timer,
+  rss: Newspaper,
+};
+
 // The icons of the navigation, the actions and the status.
 export const UI = {
   dashboard: LayoutDashboard,
   edit: Pencil,
   usb: Monitor,
   computer: Laptop,
+  widgets: LayoutGrid,
+  info: Info,
   settings: Settings,
   look: Palette,
   add: Plus,

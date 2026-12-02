@@ -1,6 +1,6 @@
 import { inRemoveZone, pointerY, REMOVE_ZONE_HEIGHT } from "../src/layouts.js";
 import { describe, expect, it } from "vitest";
-import { cleanStored, placeDisplays, sizeOf, stackedLayout, toStored } from "../src/layouts.js";
+import { cellAt, cleanStored, edgeDirection, placeDisplays, sizeOf, stackedLayout, toStored, withPlacement } from "../src/layouts.js";
 
 const metric = (id, style = "bar") => ({ id, kind: "metric", source: "cpu", style, options: {} });
 
@@ -98,5 +98,31 @@ describe("the removal zone", () => {
     expect(pointerY({ touches: [{ clientY: 7 }] })).toBe(7);
     expect(pointerY({ changedTouches: [{ clientY: 9 }] })).toBe(9);
     expect(pointerY(null)).toBeUndefined();
+  });
+});
+
+describe("the edges and cells met while a display is carried", () => {
+  it("names the edge the pointer is within reach of", () => {
+    expect(edgeDirection(10, 0, 500, 48)).toBe(-1);
+    expect(edgeDirection(490, 0, 500, 48)).toBe(1);
+    expect(edgeDirection(250, 0, 500, 48)).toBe(0);
+    expect(edgeDirection(undefined, 0, 500, 48)).toBe(0);
+  });
+
+  it("finds the cell under a point, columns and rows as the grid draws them", () => {
+    const grid = { gridWidth: 1000, columns: 10, margin: 10, rowStep: 50 };
+    // A column is (1000 - 90) / 10 = 91 pixels, plus the 10 pixel margin: 101 pixels a step.
+    expect(cellAt(0, 0, grid)).toEqual({ x: 0, y: 0 });
+    expect(cellAt(202, 120, grid)).toEqual({ x: 2, y: 2 });
+    expect(cellAt(-30, -30, grid)).toEqual({ x: 0, y: 0 });
+  });
+
+  it("replaces the place of a display, and keeps the others", () => {
+    const stored = [{ id: "a", x: 0, y: 0, w: 2, h: 2 }, { id: "b", x: 4, y: 0, w: 2, h: 2 }];
+    expect(withPlacement(stored, { id: "a", x: 6, y: 1, w: 2, h: 2 })).toEqual([
+      { id: "b", x: 4, y: 0, w: 2, h: 2 },
+      { id: "a", x: 6, y: 1, w: 2, h: 2 },
+    ]);
+    expect(withPlacement(undefined, { id: "c", x: 0, y: 0, w: 1, h: 1 })).toEqual([{ id: "c", x: 0, y: 0, w: 1, h: 1 }]);
   });
 });

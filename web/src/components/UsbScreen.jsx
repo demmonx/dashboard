@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "../usbScreen.css";
 import { swatchOf } from "../configuration.js";
-import { UI } from "../icons.js";
+import { UI, WIDGET_ICONS } from "../icons.js";
 import {
   addPage,
   addWidget,
@@ -9,20 +9,25 @@ import {
   boxOf,
   describePlan,
   hotkeyError,
+  defaultOptions,
   kindOf,
   moveWidget,
-  movePage,
+  arrangeAutomatically,
   nextPageName,
   optionError,
+  pageDropIndex,
+  rowShift,
   pagesOf,
   planMove,
   removePage,
   removeWidget,
   renamePage,
+  reorderPages,
   screenOf,
   sectionOf,
   setHotkey,
-  setOption,
+  setWidgetOptions,
+  isDefaultDocument,
   setPageHotkey,
   useDefaults,
   validateDocument,
@@ -43,40 +48,59 @@ import {
 // - onSave(document): called with the edited document when the user saves;
 // - saving: true while the save is in progress (disables the buttons);
 // - initialSection: the sub-menu shown first ("pages" by default, or "shortcuts").
+// More widgets than this and their list becomes a drop-down list, as the pages do.
+const WIDGET_LIST_MAX = 6;
+
+// More pages than this and the list becomes a drop-down list: the rows would not fit beside the
+// preview, so a page is chosen from the list instead of being dragged.
+const PAGE_LIST_MAX = 4;
+
 export default function UsbScreen({ settings, catalog, onSave, saving, initialSection = "pages" }) {
   const [draft, setDraft] = useState(settings);
   const [section, setSection] = useState(() => sectionOf(initialSection));
   const [pageIndex, setPageIndex] = useState(0);
   const [widgetId, setWidgetId] = useState(null);
   const [message, setMessage] = useState({ text: "", ok: true });
-  const [newKind, setNewKind] = useState("");
-  const [pageNameText, setPageNameText] = useState("");
   // The layout's two switches, as in the former tkinter editor: both on by default.
-  const [magnet, setMagnet] = useState(true);
-  const [snapping, setSnapping] = useState(true);
+  // The magnet and the edge snapping are always on: there is no switch for them.
+  const magnet = true;
+  const snapping = true;
   // While a widget is dragged: where it is drawn, the other widgets that move with it, the
   // snapping guides and what releasing would do. Shown before the drop is applied.
   const [dragging, setDragging] = useState(null);
+  // A removal waiting for the user's Confirm: the question shown and what Confirm does.
+  const [asking, setAsking] = useState(null);
+  // The Pages popup (Add or Edit): null when closed, else { mode, text, error, index }.
+  const [popup, setPopup] = useState(null);
+  // The popup that adds a widget: open or closed.
+  const [addingWidget, setAddingWidget] = useState(false);
+  // The kind and the options chosen in that popup, and the problem to show in it.
+  const [addDraft, setAddDraft] = useState({ kind: "", options: {} });
+  const [addError, setAddError] = useState("");
+  // The options popup of the selected widget: its id, a copy of its options being edited, and the
+  // problem to show. Nothing reaches the document until Confirm is pressed.
+  const [optionsEdit, setOptionsEdit] = useState(null);
+  // A page dragged with the pointer: its row, how far the pointer moved and the row it would
+  // be dropped in front of. Drawn while the pointer is down.
+  const [pageDrag, setPageDrag] = useState(null);
   // The pointer's start and the screen's scale, kept out of the state: they do not
   // need a redraw, and the pointer handlers read them at once.
   const dragRef = useRef(null);
   const screenRef = useRef(null);
+  const pageDragRef = useRef(null);
+  const pageRowRefs = useRef([]);
+  // Set when a page drag ends, so that the click the release makes does not select a page.
+  const suppressClick = useRef(false);
 
   // A new document from the server (after a save, or a reload) replaces the draft.
   useEffect(() => {
     setDraft(settings);
   }, [settings]);
 
-  useEffect(() => {
-    if (catalog && !newKind && catalog.widgets.length > 0) setNewKind(catalog.widgets[0].name);
-  }, [catalog, newKind]);
 
-  // The rename field follows the page shown, and the document it is part of.
+  // The page shown, clamped to the pages that exist.
   const pages = pagesOf(draft);
   const index = Math.min(pageIndex, Math.max(pages.length - 1, 0));
-  useEffect(() => {
-    setPageNameText(pagesOf(draft)[index]?.name ?? "");
-  }, [draft, index]);
 
   // Hooks come before the early return below, so that their order never changes.
   const errors = useMemo(() => (catalog ? validateDocument(draft, catalog) : []), [draft, catalog]);
@@ -90,11 +114,17 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
   const page = pages[index];
   const widgets = page ? page.widgets || [] : [];
   const selected = widgets.find((widget) => widget.id === widgetId) || null;
+  // Use defaults is off while the document already is the default one.
+  const atDefaults = isDefaultDocument(draft, catalog);
+  // The widget whose options popup is open (it stays the same widget while the popup is shown).
+  const edited = widgets.find((widget) => widget.id === optionsEdit?.id) || null;
   const screen = screenOf(catalog);
   // The palette colours of the document, drawn on the preview as the tkinter model does.
   const colors = draft.colors || {};
+  // The aspect ratio belongs to the drawing itself (.usb-screen): on the section it would not
+  // give the drawing any height, because the drawing's children are all absolutely placed.
+  const drawStyle = { aspectRatio: `${screen.width} / ${screen.height}` };
   const screenStyle = {
-    aspectRatio: `${screen.width} / ${screen.height}`,
     "--usb-bg": swatchOf(colors.bg, "#0a0e11"),
     "--usb-card": swatchOf(colors.card, "#18232a"),
     "--usb-cyan": swatchOf(colors.cyan, "#6fd6e8"),
@@ -102,6 +132,48 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
   };
   // The shortcut groups, in the order the catalog gives them (the Pages group first).
   const groups = [...new Set((catalog.hotkeys || []).map((entry) => entry.group))];
+  // The add popup opens on the first kind, with its defaults; a change of kind resets the options.
+  function openAddWidget() {
+    const kind = catalog.widgets[0]?.name || "";
+    setAddDraft({ kind, options: defaultOptions(catalog, kind) });
+    setAddError("");
+    setAddingWidget(true);
+  }
+
+  function chooseAddKind(kind) {
+    setAddDraft({ kind, options: defaultOptions(catalog, kind) });
+    setAddError("");
+  }
+
+  // The options popup opens on a copy of the selected widget's options.
+  function openOptionsEdit() {
+    if (!selected) return;
+    setOptionsEdit({ id: selected.id, options: { ...selected.options }, error: "" });
+  }
+
+  // Confirm applies all the options at once; an invalid one keeps the popup open with its message.
+  function submitOptionsEdit(event) {
+    event.preventDefault();
+    if (!optionsEdit) return;
+    const result = setWidgetOptions(draft, index, optionsEdit.id, optionsEdit.options, catalog);
+    if (result.error) {
+      setOptionsEdit({ ...optionsEdit, error: result.error });
+      return;
+    }
+    applyLive(result);
+    setOptionsEdit(null);
+  }
+
+  function submitAddWidget(event) {
+    event.preventDefault();
+    const result = addWidget(draft, index, addDraft.kind, catalog, addDraft.options);
+    if (result.error) {
+      setAddError(result.error);
+      return;
+    }
+    apply(result);
+    setAddingWidget(false);
+  }
 
   // Applies an operation's answer: a new document, or an error shown to the user.
   function apply(result) {
@@ -113,9 +185,93 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
     setMessage({ text: "", ok: true });
   }
 
+  // Shortcuts and the options of a widget are safe to change at once: a valid change is saved as it
+  // is made, with no confirmation. An invalid one stays in its field, with its message, and is not saved.
+  // Adding, removing and moving are applied with the Apply button instead.
+  function applyLive(result) {
+    if (result.error) {
+      setMessage({ text: result.error, ok: false });
+      return;
+    }
+    setDraft(result.document);
+    if (validateDocument(result.document, catalog).length === 0) {
+      setMessage({ text: "", ok: true });
+      onSave(result.document);
+    }
+  }
+
   function selectPage(next) {
     setPageIndex(next);
     setWidgetId(null);
+  }
+
+  // A page row is dragged with the pointer (pointer events, not HTML5 drag and drop, which
+  // does not work on touch screens). The rows' middles are measured once, at the start, so
+  // that the target row does not move with the row being dragged.
+  function startPageDrag(event, number) {
+    if (saving) return;
+    suppressClick.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const mids = pages.map((_page, row) => {
+      const element = pageRowRefs.current[row];
+      if (!element) return Infinity;
+      const rect = element.getBoundingClientRect();
+      return rect.top + rect.height / 2;
+    });
+    pageDragRef.current = { from: number, startY: event.clientY, mids, moved: false, target: number };
+  }
+
+  function movePageDrag(event) {
+    const drag = pageDragRef.current;
+    if (!drag) return;
+    const dy = event.clientY - drag.startY;
+    if (Math.abs(dy) > 4) drag.moved = true;
+    // The distance between two rows, measured at the start of the drag: the rows that move aside
+    // jump by exactly this much.
+    const step = drag.mids.length > 1 ? drag.mids[1] - drag.mids[0] : Infinity;
+    // The target row: the first row whose middle is below the pointer; the rows above it are
+    // counted, which is the place the page would be dropped in front of.
+    drag.target = drag.mids.filter((mid) => mid < event.clientY).length;
+    setPageDrag({ from: drag.from, dy, target: drag.target, step });
+  }
+
+  function endPageDrag() {
+    const drag = pageDragRef.current;
+    pageDragRef.current = null;
+    setPageDrag(null);
+    if (!drag || !drag.moved) return; // a tap, not a drag: the click selects the page
+    suppressClick.current = true;
+    const to = pageDropIndex(drag.from, drag.target);
+    const result = reorderPages(draft, drag.from, to);
+    apply(result);
+    // The moved page stays the selected one, wherever it lands.
+    if (!result.error && to !== drag.from) selectPage(to);
+  }
+
+  // The Pages popups: Add (a new page, named like nextPageName suggests) and Edit (the name
+  // of the selected page). The error of the operation stays in the popup until it is valid.
+  function openAdd() {
+    setPopup({ mode: "add", text: nextPageName(draft), error: "", index: pages.length });
+  }
+
+  function openEdit() {
+    if (!page) return;
+    setPopup({ mode: "edit", text: page.name, error: "", index });
+  }
+
+  function submitPopup(event) {
+    event.preventDefault();
+    if (!popup) return;
+    const result = popup.mode === "add"
+      ? addPage(draft, popup.text)
+      : renamePage(draft, popup.index, popup.text);
+    if (result.error) {
+      setPopup({ ...popup, error: result.error });
+      return;
+    }
+    apply(result);
+    setPopup(null);
+    if (popup.mode === "add") selectPage(pages.length);
   }
 
   // The pointer's position in screen pixels, from the box that was grabbed. The plan (what a
@@ -224,68 +380,115 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
         {section === "pages" ? (
           <div className="usb-columns usb-layout-pages">
             <aside className="usb-pages" aria-label="Pages">
-              <h2>Pages</h2>
-              <ol className="usb-page-list">
-                {pages.map((item, number) => (
-                  <li key={`${number}-${item.name}`}>
-                    <button
-                      type="button"
-                      className={number === index ? "usb-page-button active" : "usb-page-button"}
-                      aria-pressed={number === index}
-                      onClick={() => selectPage(number)}
-                    >
-                      {item.name}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-              <div className="usb-row">
-                <button type="button" disabled={saving || index === 0} onClick={() => apply(movePage(draft, index, -1))}>Move up</button>
-                <button type="button" disabled={saving || index >= pages.length - 1} onClick={() => apply(movePage(draft, index, 1))}>Move down</button>
+              <h2 className="usb-heading">
+                <UI.pages size={16} aria-hidden="true" /> Pages
+                {/* The order of the pages, explained on demand: the next and previous page shortcuts follow it. */}
+                <span
+                  className="usb-info"
+                  role="img"
+                  aria-label="Drag a page to change its place: the next and previous page shortcuts follow this order."
+                  title="Drag a page to change its place: the next and previous page shortcuts follow this order."
+                >
+                  <UI.info size={14} aria-hidden="true" />
+                </span>
+              </h2>
+              <div className="usb-action-pair">
+                <button
+                  type="button"
+                  className="action action-add"
+                  aria-label="Add page"
+                  title="Add page"
+                  disabled={saving}
+                  onClick={openAdd}
+                >
+                  <UI.add size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="action action-edit"
+                  aria-label="Edit page"
+                  title="Edit page"
+                  disabled={saving || !page}
+                  onClick={openEdit}
+                >
+                  <UI.edit size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="action action-remove"
+                  aria-label="Remove page"
+                  title="Remove page"
+                  disabled={saving || pages.length <= 1}
+                  onClick={() => {
+                    // Asked first, as the former tkinter editor does: the page's widgets go with it.
+                    setAsking({
+                      text: `Delete the page "${page.name}" and its widgets?`,
+                      onConfirm: () => {
+                        apply(removePage(draft, index));
+                        setPageIndex(0);
+                        setWidgetId(null);
+                      },
+                    });
+                  }}
+                >
+                  <UI.remove size={16} aria-hidden="true" />
+                </button>
               </div>
-              <form
-                className="usb-stack"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  apply(renamePage(draft, index, pageNameText));
-                }}
-              >
-                <label>
-                  Name of the page
-                  <input value={pageNameText} onChange={(event) => setPageNameText(event.target.value)} maxLength={60} />
-                </label>
-                <button type="submit" disabled={saving || !page}>Rename</button>
-              </form>
-              <button
-                type="button"
-                className="ghost"
-                disabled={saving || pages.length <= 1}
-                onClick={() => {
-                  // Asked first, as the former tkinter editor does: the page's widgets go with it.
-                  if (!window.confirm(`Delete the page "${page.name}" and its widgets?`)) return;
-                  apply(removePage(draft, index));
-                  setPageIndex(0);
-                  setWidgetId(null);
-                }}
-              >
-                Remove this page
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  // The new page is the last one: its place is the number of pages before it.
-                  const result = addPage(draft, nextPageName(draft));
-                  apply(result);
-                  if (!result.error) selectPage(pages.length);
-                }}
-                disabled={saving}
-              >
-                Add page
-              </button>
+              {pages.length > PAGE_LIST_MAX ? (
+                <select
+                  className="usb-page-select"
+                  aria-label="Page"
+                  value={index}
+                  onChange={(event) => selectPage(Number(event.target.value))}
+                >
+                  {pages.map((item, number) => (
+                    <option key={`${number}-${item.name}`} value={number}>{item.name}</option>
+                  ))}
+                </select>
+              ) : (
+              <ol className="usb-page-list">
+                {pages.map((item, number) => {
+                  const dragged = pageDrag !== null && pageDrag.from === number;
+                  const classes = ["usb-page-item"];
+                  if (dragged) classes.push("dragging");
+                  // The rows in the way move aside live, so the order is visible before the release.
+                  const shift = pageDrag !== null ? rowShift(number, pageDrag.from, pageDrag.target, pageDrag.step) : 0;
+                  const offset = dragged ? pageDrag.dy : shift;
+                  return (
+                    <li
+                      key={`${number}-${item.name}`}
+                      ref={(element) => { pageRowRefs.current[number] = element; }}
+                      className={classes.join(" ")}
+                      style={pageDrag !== null ? { transform: `translateY(${offset}px)`, transition: dragged ? "none" : "transform 0.15s" } : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={number === index ? "usb-page-button active" : "usb-page-button"}
+                        aria-pressed={number === index}
+                        title="Drag to change the order"
+                        onPointerDown={(event) => startPageDrag(event, number)}
+                        onPointerMove={movePageDrag}
+                        onPointerUp={endPageDrag}
+                        onPointerCancel={endPageDrag}
+                        onClick={() => {
+                          if (suppressClick.current) {
+                            suppressClick.current = false;
+                            return;
+                          }
+                          selectPage(number);
+                        }}
+                      >
+                        {item.name}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+              )}
             </aside>
 
             <div className="usb-preview-column">
-              <div className="usb-screen" ref={screenRef}>
+              <div className="usb-screen" ref={screenRef} style={drawStyle}>
                 {widgets.map((widget) => {
                   const drawn = shown(widget);
                   const box = boxOf(drawn, catalog);
@@ -325,107 +528,159 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
                   />
                 ))}
               </div>
-              <p className="usb-hint" role="status">
-                {dragging && dragging.message
-                  ? dragging.message
-                  : `${screen.width} by ${screen.height} pixels. Drag a box to move it; the arrow keys move the selected one by a pixel.`}
-              </p>
-              <div className="usb-switches">
-                <label className="usb-check">
-                  <input type="checkbox" checked={magnet} onChange={(event) => setMagnet(event.target.checked)} />
-                  Magnet
-                </label>
-                <label className="usb-check">
-                  <input type="checkbox" checked={snapping} onChange={(event) => setSnapping(event.target.checked)} />
-                  Snap to edges
-                </label>
+              {dragging && dragging.message ? (
+                <p className="usb-hint" role="status">{dragging.message}</p>
+              ) : null}
+              {/* Places every widget of this page automatically; Save keeps it. */}
+              <div className="usb-row">
+                <button
+                  type="button"
+                  className="usb-defaults"
+                  disabled={saving || atDefaults}
+                  onClick={() => {
+                    // Puts every page, widget, layout and shortcut back to the defaults; Save keeps it.
+                    setAsking({
+                      text: "Reset every widget and its layout, the pages and the shortcuts to the defaults? Unsaved changes are lost.",
+                      onConfirm: () => {
+                        apply(useDefaults(draft, catalog));
+                        setPageIndex(0);
+                        setWidgetId(null);
+                      },
+                    });
+                  }}
+                >
+                  Use defaults
+                </button>
+                <button
+                  type="button"
+                  className="usb-arrange"
+                  disabled={saving || !page}
+                  onClick={() => apply(arrangeAutomatically(draft, index, catalog))}
+                >
+                  <UI.widgets size={16} aria-hidden="true" />
+                  Arrange automatically
+                </button>
+            <button
+              type="button"
+              className="action-apply"
+              disabled={saving || errors.length > 0}
+              onClick={() => {
+                setAsking({
+                  text: "Apply immediately the change on the USB Screen.",
+                  onConfirm: () => onSave(draft),
+                });
+              }}
+            >
+              {saving ? "Applying..." : "Apply"}
+            </button>
               </div>
-              <p className="usb-hint">
-                Magnet: widgets in the way move aside, and dropping a widget on another of the same size swaps them;
-                without room, it goes back where it was. With the magnet off, a widget goes exactly where dropped and
-                overlaps are refused at save. Snapping: edges align within 4 pixels; hold Ctrl to turn it off.
-              </p>
             </div>
 
             <aside className="usb-panel" aria-label="Widgets">
-              <h2>Widgets</h2>
-              <ul className="usb-widget-list">
-                {widgets.map((widget) => (
-                  <li key={widget.id}>
-                    <button
-                      type="button"
-                      className={selected && selected.id === widget.id ? "usb-widget-button active" : "usb-widget-button"}
-                      aria-pressed={selected !== null && selected.id === widget.id}
-                      onClick={() => setWidgetId(widget.id)}
-                    >
-                      {listText(catalog, widget)}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="usb-row">
-                <select aria-label="Kind of widget to add" value={newKind} onChange={(event) => setNewKind(event.target.value)}>
-                  {catalog.widgets.map((kind) => (
-                    <option key={kind.name} value={kind.name}>{kind.label}</option>
-                  ))}
-                </select>
-                <button type="button" disabled={saving || !page} onClick={() => apply(addWidget(draft, index, newKind, catalog))}>
-                  Add widget
+              <h2 className="usb-heading">
+                <UI.widgets size={16} aria-hidden="true" /> Widgets
+                {/* How the widgets are chosen and changed, on demand, as on Pages. */}
+                <span
+                  className="usb-info"
+                  role="img"
+                  aria-label="Select a widget to change its options. Add, edit or remove the selected widget with the buttons below."
+                  title="Select a widget to change its options. Add, edit or remove the selected widget with the buttons below."
+                >
+                  <UI.info size={14} aria-hidden="true" />
+                </span>
+              </h2>
+              <div className="usb-action-pair">
+                <button
+                  type="button"
+                  className="action action-add"
+                  aria-label="Add widget"
+                  title="Add widget"
+                  disabled={saving || !page}
+                  onClick={openAddWidget}
+                >
+                  <UI.add size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="action action-edit"
+                  aria-label="Edit widget"
+                  title="Edit the options of the selected widget"
+                  disabled={saving || !selected}
+                  onClick={openOptionsEdit}
+                >
+                  <UI.edit size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="action action-remove"
+                  aria-label="Remove widget"
+                  title="Remove the selected widget"
+                  disabled={saving || !selected}
+                  onClick={() => {
+                    const name = listText(catalog, selected);
+                    setAsking({
+                      text: `Remove the widget "${name}" from this page?`,
+                      onConfirm: () => {
+                        apply(removeWidget(draft, index, selected.id));
+                        setWidgetId(null);
+                      },
+                    });
+                  }}
+                >
+                  <UI.remove size={16} aria-hidden="true" />
                 </button>
               </div>
-
-              {selected ? (
-                <div className="usb-options">
-                  <h3>Options: {listText(catalog, selected)}</h3>
-                  {(kindOf(catalog, selected.type)?.options || []).map((option) => {
-                    const value = selected.options[option.name];
-                    const id = `usb-${selected.id}-${option.name}`;
-                    const update = (next) => apply(setOption(draft, index, selected.id, option.name, next));
-                    if (option.kind === "bool") {
-                      return (
-                        <label key={option.name} className="usb-check">
-                          <input type="checkbox" checked={value === true} disabled={saving} onChange={(event) => update(event.target.checked)} />
-                          {option.label}
-                        </label>
-                      );
-                    }
-                    const problem = optionError(option, value);
-                    return (
-                      <label key={option.name} className="usb-field">
-                        <span className="usb-field-label">{option.label}</span>
-                        {option.kind === "choice" ? (
-                          <select id={id} value={String(value)} disabled={saving} onChange={(event) => update(event.target.value)}>
-                            {option.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
-                          </select>
-                        ) : option.kind === "int" ? (
-                          <input id={id} type="number" min={option.minimum} max={option.maximum} value={String(value ?? "")} disabled={saving} onChange={(event) => update(event.target.value)} />
-                        ) : option.kind === "timezone" ? (
-                          <input id={id} list="usb-timezones" value={String(value ?? "")} disabled={saving} onChange={(event) => update(event.target.value)} />
-                        ) : (
-                          <input id={id} value={String(value ?? "")} disabled={saving} onChange={(event) => update(event.target.value)} />
-                        )}
-                        {problem ? <span className="usb-problem">{problem}</span> : null}
-                      </label>
-                    );
-                  })}
-                  {selected.type === "weather" ? (
-                    <p className="usb-hint">Empty latitude and longitude: the city is looked up by name.</p>
-                  ) : null}
-                  <datalist id="usb-timezones">
-                    {zones.map((zone) => <option key={zone} value={zone} />)}
-                  </datalist>
-                  <button type="button" className="ghost" disabled={saving} onClick={() => apply(removeWidget(draft, index, selected.id))}>
-                    Remove this widget
-                  </button>
-                </div>
+              {widgets.length > WIDGET_LIST_MAX ? (
+                <select
+                  className="usb-page-select"
+                  aria-label="Widget"
+                  value={selected ? selected.id : ""}
+                  onChange={(event) => setWidgetId(event.target.value)}
+                >
+                  <option value="" disabled>Choose a widget</option>
+                  {widgets.map((widget) => (
+                    <option key={widget.id} value={widget.id}>{listText(catalog, widget)}</option>
+                  ))}
+                </select>
               ) : (
-                <p className="usb-hint">Select a widget to change its options.</p>
+              <ul className="usb-widget-list">
+                {widgets.map((widget) => {
+                  // One icon per kind of widget; a kind without its own icon gets the generic one.
+                  const WidgetIcon = WIDGET_ICONS[widget.type] || UI.widgets;
+                  const name = listText(catalog, widget);
+                  return (
+                    <li key={widget.id} className="usb-widget-row">
+                      <button
+                        type="button"
+                        className={selected && selected.id === widget.id ? "usb-widget-button active" : "usb-widget-button"}
+                        aria-pressed={selected !== null && selected.id === widget.id}
+                        onClick={() => setWidgetId(widget.id)}
+                      >
+                        <WidgetIcon size={14} aria-hidden="true" />
+                        {name}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
               )}
+
             </aside>
           </div>
         ) : (
           <section className="usb-panel usb-shortcuts" aria-label="Shortcuts">
-            <h2>Shortcuts</h2>
+            <h2 className="usb-heading">
+              <UI.keyboard size={16} aria-hidden="true" /> Shortcuts
+              {/* How a shortcut is written, and what the timer shortcuts do: on demand, as on Pages. */}
+              <span
+                className="usb-info"
+                role="img"
+                aria-label="A shortcut is modifiers and a key joined by +, for example ctrl+alt+right or ctrl+shift+f5 (modifiers: ctrl, alt, shift, win). It works whichever program has the focus, so pick a combination no other program uses. Leave a field empty for no shortcut. The timer shortcuts act on every timer; more and fewer minutes change the length of a countdown by one minute, until the daemon is restarted."
+                title="A shortcut is modifiers and a key joined by +, for example ctrl+alt+right or ctrl+shift+f5 (modifiers: ctrl, alt, shift, win). It works whichever program has the focus, so pick a combination no other program uses. Leave a field empty for no shortcut. The timer shortcuts act on every timer; more and fewer minutes change the length of a countdown by one minute, until the daemon is restarted."
+              >
+                <UI.info size={14} aria-hidden="true" />
+              </span>
+            </h2>
             {groups.map((group) => (
               <div key={group} className="usb-shortcut-group">
                 <h3>{group}</h3>
@@ -436,7 +691,7 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
                     value={(draft.hotkeys || {})[entry.action] ?? ""}
                     catalog={catalog}
                     disabled={saving}
-                    onChange={(text) => apply(setHotkey(draft, entry.action, text))}
+                    onChange={(text) => applyLive(setHotkey(draft, entry.action, text))}
                   />
                 ))}
                 {group === "Pages" ? pages.map((item, number) => (
@@ -446,18 +701,11 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
                     value={item.hotkey ?? ""}
                     catalog={catalog}
                     disabled={saving}
-                    onChange={(text) => apply(setPageHotkey(draft, number, text))}
+                    onChange={(text) => applyLive(setPageHotkey(draft, number, text))}
                   />
                 )) : null}
               </div>
             ))}
-            <p className="usb-hint">
-              A shortcut is modifiers and a key joined by +, for example ctrl+alt+right or ctrl+shift+f5
-              (modifiers: ctrl, alt, shift, win). It works whichever program has the focus, so pick a
-              combination no other program uses. Leave a field empty for no shortcut. The timer shortcuts act
-              on every timer; "more" and "fewer minutes" change the length of a countdown by one minute, until
-              the daemon is restarted.
-            </p>
           </section>
         )}
 
@@ -471,29 +719,139 @@ export default function UsbScreen({ settings, catalog, onSave, saving, initialSe
           </div>
         ) : null}
 
-        <div className="usb-savebar">
-          <button
-            type="button"
-            className="ghost"
-            disabled={saving}
-            onClick={() => {
-              // Replaces the pages and shortcuts; the user still has to save.
-              if (!window.confirm("Replace the pages and shortcuts with the defaults? Unsaved changes are lost.")) return;
-              apply(useDefaults(draft, catalog));
-              setPageIndex(0);
-              setWidgetId(null);
-            }}
-          >
-            Use defaults
-          </button>
-          <button type="button" className="ghost" disabled={saving} onClick={() => { setDraft(settings); setMessage({ text: "", ok: true }); }}>
-            Discard changes
-          </button>
-          <button type="button" className="primary" disabled={saving || errors.length > 0} onClick={() => onSave(draft)}>
-            {saving ? "Saving..." : "Save the USB screen"}
-          </button>
-        </div>
       </div>
+
+      {asking ? (
+        <div className="confirm-overlay">
+          <div className="confirm-box" role="alertdialog" aria-label="Confirm">
+            <p>{asking.text}</p>
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="danger"
+                onClick={() => {
+                  const confirmed = asking.onConfirm;
+                  setAsking(null);
+                  confirmed();
+                }}
+              >
+                Confirm
+              </button>
+              <button type="button" className="action-cancel" onClick={() => setAsking(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {addingWidget ? (
+        <div className="confirm-overlay">
+          <div
+            className="confirm-box usb-popup"
+            role="alertdialog"
+            aria-label="Add a widget"
+            onKeyDown={(event) => { if (event.key === "Escape") setAddingWidget(false); }}
+          >
+            <form onSubmit={submitAddWidget}>
+              <div className="usb-stack usb-options">
+                <label className="usb-field">
+                  Kind of widget
+                  <select autoFocus value={addDraft.kind} onChange={(event) => chooseAddKind(event.target.value)}>
+                    {catalog.widgets.map((kind) => (
+                      <option key={kind.name} value={kind.name}>{kind.label}</option>
+                    ))}
+                  </select>
+                </label>
+                {(kindOf(catalog, addDraft.kind)?.options || []).map((option) => (
+                  <OptionField
+                    key={option.name}
+                    option={option}
+                    value={addDraft.options[option.name]}
+                    disabled={saving}
+                    id={`usb-add-${option.name}`}
+                    listId="usb-timezones-add"
+                    onChange={(next) => setAddDraft({ ...addDraft, options: { ...addDraft.options, [option.name]: next } })}
+                  />
+                ))}
+                <datalist id="usb-timezones-add">
+                  {zones.map((zone) => <option key={zone} value={zone} />)}
+                </datalist>
+              </div>
+              {addError ? <p className="usb-problem" role="alert">{addError}</p> : null}
+              <div className="confirm-actions">
+                <button type="submit" className="action-apply">Add</button>
+                <button type="button" className="action-cancel" onClick={() => setAddingWidget(false)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+      {optionsEdit ? (
+        <div className="confirm-overlay">
+          <div
+            className="confirm-box usb-popup"
+            role="alertdialog"
+            aria-label="Options of the widget"
+            onKeyDown={(event) => { if (event.key === "Escape") setOptionsEdit(null); }}
+          >
+            <form onSubmit={submitOptionsEdit}>
+              <h3 className="usb-popup-title">{edited ? listText(catalog, edited) : "Options"}</h3>
+              <div className="usb-stack usb-options">
+                {(kindOf(catalog, edited?.type)?.options || []).map((option) => (
+                  <OptionField
+                    key={option.name}
+                    option={option}
+                    value={optionsEdit.options[option.name]}
+                    disabled={saving}
+                    id={`usb-edit-${option.name}`}
+                    listId="usb-timezones-edit"
+                    onChange={(next) => setOptionsEdit({ ...optionsEdit, options: { ...optionsEdit.options, [option.name]: next }, error: "" })}
+                  />
+                ))}
+                {edited?.type === "weather" ? (
+                  <p className="usb-hint">Empty latitude and longitude: the city is looked up by name.</p>
+                ) : null}
+                <datalist id="usb-timezones-edit">
+                  {zones.map((zone) => <option key={zone} value={zone} />)}
+                </datalist>
+              </div>
+              {optionsEdit.error ? <p className="usb-problem" role="alert">{optionsEdit.error}</p> : null}
+              <div className="confirm-actions">
+                <button type="submit" className="action-apply">Save</button>
+                <button type="button" className="action-cancel" onClick={() => setOptionsEdit(null)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+      {popup ? (
+        <div className="confirm-overlay">
+          <div
+            className="confirm-box usb-popup"
+            role="alertdialog"
+            aria-label={popup.mode === "add" ? "Add a page" : "Edit the page name"}
+            onKeyDown={(event) => { if (event.key === "Escape") setPopup(null); }}
+          >
+            <form onSubmit={submitPopup}>
+              <div className="usb-stack">
+                <label>
+                  {popup.mode === "add" ? "Name of the new page" : "Name of the page"}
+                  <input
+                    autoFocus
+                    value={popup.text}
+                    maxLength={60}
+                    onChange={(event) => setPopup({ ...popup, text: event.target.value, error: "" })}
+                  />
+                </label>
+              </div>
+              {popup.error ? <p className="usb-problem" role="alert">{popup.error}</p> : null}
+              <div className="confirm-actions">
+                <button type="submit" className={popup.mode === "add" ? "primary" : "action-apply"}>{popup.mode === "add" ? "Add" : "Save"}</button>
+                <button type="button" className="action-cancel" onClick={() => setPopup(null)}>Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -513,6 +871,37 @@ function ShortcutField({ label, value, catalog, disabled, onChange }) {
     <label className="usb-field usb-shortcut">
       <span className="usb-field-label">{label}</span>
       <input value={value} disabled={disabled} placeholder="none" onChange={(event) => onChange(event.target.value)} />
+      {problem ? <span className="usb-problem">{problem}</span> : null}
+    </label>
+  );
+}
+
+// One option of a widget, as the options panel and the add popup show it: a yes-or-no option is
+// a check box, the others are fields, with the problem shown beside them.
+function OptionField({ option, value, disabled, id, listId, onChange }) {
+  if (option.kind === "bool") {
+    return (
+      <label className="usb-check">
+        <input type="checkbox" checked={value === true} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+        {option.label}
+      </label>
+    );
+  }
+  const problem = optionError(option, value);
+  return (
+    <label className="usb-field">
+      <span className="usb-field-label">{option.label}</span>
+      {option.kind === "choice" ? (
+        <select id={id} value={String(value)} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+          {option.choices.map((choice) => <option key={choice} value={choice}>{choice}</option>)}
+        </select>
+      ) : option.kind === "int" ? (
+        <input id={id} type="number" min={option.minimum} max={option.maximum} value={String(value ?? "")} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
+      ) : option.kind === "timezone" ? (
+        <input id={id} list={listId} value={String(value ?? "")} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
+      ) : (
+        <input id={id} value={String(value ?? "")} disabled={disabled} onChange={(event) => onChange(event.target.value)} />
+      )}
       {problem ? <span className="usb-problem">{problem}</span> : null}
     </label>
   );

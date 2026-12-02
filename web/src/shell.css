@@ -438,39 +438,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.saved-list .saved-remove {
-  order: -1;
-  flex: none;
-}
-
-/* Settings: the remove buttons of feeds and places are orange with a grey trash icon, and the
-   add buttons are a green plus. */
-/* A soft tint of the accent colour, with a light trash icon that reads clearly on it. */
-.saved-list .saved-remove {
-  background: color-mix(in srgb, var(--accent) 18%, var(--card));
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--text);
-  min-height: 0;
-  padding: 5px 8px;
-  line-height: 1;
-}
-.saved-list .saved-remove:hover,
-.saved-list .saved-remove:focus-visible {
-  background: color-mix(in srgb, var(--accent) 28%, var(--card));
-}
-.add-green {
-  display: inline-grid;
-  place-items: center;
-  width: 40px;
-  min-height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: var(--success);
-  color: #111;
-  cursor: pointer;
-}
-
 /* The USB screen editor's on/off button: green when on, grey when off. */
 .switch-row {
   display: flex;
@@ -495,3 +462,46 @@
   color: #111;
 }
 
+
+/* Settings: each area is a card with its own frame and heading. On a wide screen (a tablet in
+   landscape, a computer) the first column holds the device's time zone and the refresh rate,
+   the second the news feeds and the places, and the USB screen editor spans the bottom. */
+.settings.settings {
+  max-width: none;
+  gap: 16px;
+}
+.settings-col {
+  display: grid;
+  gap: 16px;
+  align-content: start;
+  min-width: 0;
+}
+.settings-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+/* A card's heading sits right under the card's top padding, with no extra space above it. */
+.settings-card > h2 {
+  margin: 0 0 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+@media (min-width: 900px) {
+  .settings.settings {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .settings-usb {
+    grid-column: 1 / -1;
+  }
+}
+
+/* In a saved feed or place row, the remove button comes first, on the left. */
+.saved-list .saved-remove {
+  order: -1;
+}

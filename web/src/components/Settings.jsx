@@ -27,7 +27,7 @@ function Devices() {
   // Managed from the computer only: on another device the section is not shown at all.
   if (error && error.status === 403) return null;
   return (
-    <>
+    <section className="settings-card">
       <h2><UI.online size={18} aria-hidden="true" /> Paired devices</h2>
       {data === null ? <Notice icon={UI.refresh}>Loading…</Notice> : null}
       {data && data.sessions.length === 0 ? (
@@ -48,7 +48,7 @@ function Devices() {
         ))}
       </ul>
       {note ? <Notice>{note}</Notice> : null}
-    </>
+    </section>
   );
 }
 
@@ -111,8 +111,9 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
 
   return (
     <section className="settings">
+      <div className="settings-col">
       <Devices />
-
+      <section className="settings-card">
       <h2>Time zone of this device</h2>
       <p className="muted">The clock in the header shows this device's time. Leave it on its own zone, or choose another one.</p>
       <div className="inline">
@@ -133,6 +134,8 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
         </label>
       </div>
 
+      </section>
+      <section className="settings-card">
       <h2><UI.refresh size={18} aria-hidden="true" /> Refresh</h2>
       <div className="inline">
         <label>
@@ -152,6 +155,10 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
         </label>
       </div>
 
+      </section>
+      </div>
+      <div className="settings-col">
+      <section className="settings-card">
       <h2><UI.web size={18} aria-hidden="true" /> News feeds</h2>
       <ul className="saved-list">
         {draft.feeds.map((feed) => (
@@ -159,7 +166,7 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
             <strong>{feed.name}</strong> <span className="muted">{feed.url}</span>{" "}
             <button
               type="button"
-              className="ghost saved-remove"
+              className="action action-remove saved-remove"
               aria-label={`Remove ${feed.name}`}
               onClick={() => setAskRemove({ kind: "feed", name: feed.name })}
             >
@@ -183,9 +190,11 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
           Address (https://…)
           <input type="url" value={feedUrl} onChange={(event) => setFeedUrl(event.target.value)} />
         </label>
-        <button type="submit" className="add-green" aria-label="Add feed"><UI.add size={16} aria-hidden="true" /></button>
+        <button type="submit" className="action action-add" aria-label="Add feed"><UI.add size={16} aria-hidden="true" /></button>
       </form>
 
+      </section>
+      <section className="settings-card">
       {askRemove?.kind === "feed" ? (
         <RemovalAsk
           name={askRemove.name}
@@ -202,7 +211,7 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
             <span className="muted">{place.city ?? `${place.latitude}, ${place.longitude}`}</span>{" "}
             <button
               type="button"
-              className="ghost saved-remove"
+              className="action action-remove saved-remove"
               aria-label={`Remove ${place.name}`}
               onClick={() => setAskRemove({ kind: "place", name: place.name })}
             >
@@ -226,7 +235,7 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
           City
           <input value={placeCity} onChange={(event) => setPlaceCity(event.target.value)} />
         </label>
-        <button type="submit" className="add-green" aria-label="Add place"><UI.add size={16} aria-hidden="true" /></button>
+        <button type="submit" className="action action-add" aria-label="Add place"><UI.add size={16} aria-hidden="true" /></button>
       </form>
 
       {askRemove?.kind === "place" ? (
@@ -236,7 +245,10 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
           onCancel={() => setAskRemove(null)}
         />
       ) : null}
+      </section>
+      </div>
       {message ? <Notice icon={UI.problem}>{message}</Notice> : null}
+      <section className="settings-card settings-usb">
       <h2>USB screen editor</h2>
       <div className="switch-row">
         <button
@@ -258,6 +270,7 @@ export default function Settings({ web, onSave, status, usbScreen, onUsbScreen }
       </div>
 
       {status ? <Notice icon={UI.problem}>{status}</Notice> : null}
+      </section>
     </section>
   );
 }
@@ -270,7 +283,7 @@ function RemovalAsk({ name, onConfirm, onCancel }) {
         <p>Remove <strong>{name}</strong>? The displays that use it are removed too.</p>
         <div className="confirm-actions">
           <button type="button" className="primary" onClick={onConfirm}>Confirm</button>
-          <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+          <button type="button" className="action-cancel" onClick={onCancel}>Cancel</button>
         </div>
       </div>
     </div>

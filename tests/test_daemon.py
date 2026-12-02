@@ -871,6 +871,38 @@ class BuildDashboardTest(unittest.TestCase):
         self.assertEqual(daemon.build_dashboard(self.settings(), 0).background, palette.BG)
 
 
+class PerSystemSelectionTest(unittest.TestCase):
+    """The notice and the shortcuts come from the running system's module (registry)."""
+
+    def test_the_notice_is_the_one_of_the_registry(self):
+        """make_popup() creates and starts the registry's CornerPopup."""
+        with mock.patch.object(daemon.platform_support, "backend") as backend:
+            popup = daemon.make_popup(SimpleNamespace(no_popup=False))
+        backend.assert_called_with("popup")
+        self.assertIs(popup, backend.return_value.CornerPopup.return_value)
+        popup.start.assert_called_once()
+
+    def test_the_shortcuts_are_those_of_the_registry(self):
+        """start_hotkeys() starts the registry's HotkeyListener with the bindings."""
+        bindings = [("ctrl+alt+right", mock.Mock())]
+        with mock.patch.object(daemon.platform_support, "backend") as backend:
+            listener = daemon.start_hotkeys(bindings)
+        backend.assert_called_with("hotkeys")
+        backend.return_value.HotkeyListener.assert_called_once_with(bindings)
+        self.assertIs(listener, backend.return_value.HotkeyListener.return_value)
+
+    def test_on_linux_the_shortcut_thread_is_stopped_by_its_own_stop(self):
+        """No Win32 message on Linux: stop() is called, then the thread is joined."""
+        listener = mock.Mock()
+        listener.is_alive.return_value = True
+        with mock.patch.object(daemon.platform_support, "current_os",
+                               return_value=daemon.platform_support.LINUX),                 mock.patch.object(daemon.ctypes, "WinDLL", create=True) as windll:
+            daemon.stop_hotkeys(listener)
+        listener.stop.assert_called_once()
+        listener.join.assert_called_once()
+        windll.assert_not_called()
+
+
 class StopHotkeysTest(unittest.TestCase):
     """stop_hotkeys(): WM_QUIT to the shortcut thread, then wait for it to end."""
 

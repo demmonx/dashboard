@@ -4,6 +4,7 @@ Every reading is a fake (a function returning a value the test chooses), and the
 clock is moved by hand, so the rates can be checked exactly and nothing waits.
 """
 
+import io
 import threading
 import types
 import unittest
@@ -415,6 +416,33 @@ class ThreadTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AudioDiagnosisTest(unittest.TestCase):
+    """The audio figures are checked as figures: a working device is not reported missing."""
+
+    def test_working_audio_is_not_reported_missing(self):
+        lines = []
+        collector = Collector(readers(audio=lambda: [("OUTPUT", "Speakers", 30.0, False),
+                                                     ("INPUT", "Mic", 80.0, False)]),
+                              history.History(FakeClock()), clock=FakeClock(), report=lines.append)
+        for _ in range(metrics.PROBLEM_ROUNDS + 1):
+            collector.sample_once()
+        self.assertFalse(any("audio" in line for line in lines))
+
+
+class SafelyTest(unittest.TestCase):
+    """A failing reader gives its default, and its failure is written once."""
+
+    def test_a_failure_gives_the_default_and_is_written_once(self):
+        def broken():
+            raise OSError("no device")
+        metrics._failures.clear()
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            self.assertIsNone(metrics._safely(broken, None))
+            self.assertIsNone(metrics._safely(broken, None))
+        self.assertEqual(out.getvalue().count("failed: OSError: no device"), 1)
 
 
 class DiagnosisReportTest(unittest.TestCase):

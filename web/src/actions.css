@@ -1,0 +1,75 @@
+/* The action buttons, the same everywhere in the interface: edit is yellow, remove is red and
+   add is green. Every icon-only action button is the same size, the size of the edit button,
+   so that a row of them lines up whichever screen shows it. Components add these classes; the
+   positions of a button (a corner of a card, a place in a row) are left to the component. */
+
+.action {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.action:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.action-edit {
+  background: color-mix(in srgb, var(--warning) 30%, var(--card));
+  border-color: color-mix(in srgb, var(--warning) 60%, transparent);
+}
+
+.action-remove {
+  background: color-mix(in srgb, var(--error) 30%, var(--card));
+  border-color: color-mix(in srgb, var(--error) 60%, transparent);
+}
+
+/* A tint of the success colour, like edit and remove: a deeper green edge and a lighter fill. */
+.action-add {
+  background: color-mix(in srgb, var(--success) 30%, var(--card));
+  border-color: color-mix(in srgb, var(--success) 60%, transparent);
+  color: var(--text);
+}
+
+.action:hover:not(:disabled),
+.action:focus-visible {
+  filter: brightness(1.12);
+}
+
+/* Cancel: the same yellow as the edit buttons, a text button. */
+.action-cancel {
+  padding: 6px 14px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--warning) 60%, transparent);
+  background: color-mix(in srgb, var(--warning) 30%, var(--card));
+  color: var(--text);
+  cursor: pointer;
+}
+.action-cancel:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+/* Apply: an orange tint like the other buttons: a darker orange edge and a lighter fill. */
+.action-apply {
+  padding: 6px 14px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--accent) 30%, var(--card));
+  color: var(--text);
+  cursor: pointer;
+}
+.action-apply:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+.action-apply:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

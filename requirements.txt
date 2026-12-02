@@ -3,3 +3,4 @@ pillow
 psutil
 pycaw
 tzdata
+python-xlib; sys_platform == "linux"

@@ -14,6 +14,7 @@ import { useLock } from "./hooks/useLock.js";
 import { UI } from "./icons.js";
 import { DEFAULT_REFRESH_SECONDS, refreshOf, removeDisplay, replaceFeedsAndPlaces, trimEmptyLastPage, setRefreshSeconds, webOf, withWeb } from "./settings.js";
 import "./shell.css";
+import "./actions.css";
 
 // The views of the Options menu, each with its icon. The dashboard is the default: its widgets
 // are added and edited on the dashboard itself. "USB screen" edits the pages the physical screen
@@ -26,8 +27,9 @@ const VIEWS = [
   { id: "config", label: "Theme", icon: UI.look },
 ];
 
-// The entries of the Options menu: the views other than the dashboard.
-const OPTIONS = VIEWS.filter((item) => item.id !== "dashboard");
+// The entries of the Options menu, in this order: Theme, USB screen, Settings (the dashboard is
+// reached by the title, so it is not listed).
+const OPTIONS = ["config", "usb", "settings"].map((id) => VIEWS.find((item) => item.id === id));
 
 // A refused request for lack of a paired session: the page then asks the device to pair.
 function isUnpaired(error) {
@@ -130,8 +132,8 @@ export default function App() {
   }
 
   const web = doc ? webOf(doc) : null;
-  // The USB screen menu is hidden when the owner has no such screen (a web-only installation).
-  const usbEnabled = web?.usb_screen !== false;
+  // The USB screen menu is hidden until the owner turns it on in Settings (off by default).
+  const usbEnabled = web?.usb_screen === true;
   const visibleOptions = OPTIONS.filter((item) => item.id !== "usb" || usbEnabled);
   // The Options menu: its panel is closed by a click elsewhere on the page.
   const menuRef = useRef(null);
@@ -187,12 +189,13 @@ export default function App() {
               <button
                 type="button"
                 className="menu-button"
+                aria-label="Options"
+                title="Options"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
               >
                 <UI.settings size={16} strokeWidth={2} aria-hidden="true" />
-                <span>Options</span>
               </button>
               {menuOpen ? (
                 <ul className="menu-panel" role="menu">
@@ -242,7 +245,7 @@ export default function App() {
           settings={doc}
           catalog={catalog}
           saving={saving}
-          onSave={(nextDocument) => save(nextDocument, "USB screen saved.")}
+          onSave={(nextDocument) => save(nextDocument, "")}
         />
       ) : null}
       {!unpaired && view === "usb" && catalog === null ? <Notice icon={UI.refresh}>Loading…</Notice> : null}

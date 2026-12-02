@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Responsive, WidthProvider } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -8,6 +8,8 @@ import {
   COLUMNS,
   REMOVE_ZONE_HEIGHT,
   ROW_HEIGHT,
+  cellAt,
+  edgeDirection,
   inRemoveZone,
   isBeyondRight,
   placeDisplays,
@@ -16,13 +18,13 @@ import {
   sizeOf,
   stackedLayout,
   toStored,
+  withPlacement,
 } from "../layouts.js";
 import {
   PAGES_MAX,
   addDisplay,
   applyDisplayOptions,
   addPage,
-  displayPageOf,
   displaysOnPage,
   forgetPosition,
   pageCountOf,
@@ -37,7 +39,7 @@ import { GRID_MARGIN, roomAtEnd, visibleRows } from "../pageRoom.js";
 import { clampPage } from "../pages.js";
 import MetricDisplay from "./MetricDisplay.jsx";
 import Editor from "./Editor.jsx";
-import PageCarousel from "./PageCarousel.jsx";
+import PageCarousel, { PageControls, useSwipe } from "./PageCarousel.jsx";
 import { FeedDisplay, ForecastDisplay, WeatherDisplay } from "./DataDisplays.jsx";
 import { EmptyState } from "./Card.jsx";
 import {
@@ -106,7 +108,7 @@ function renderDisplay(display, { snapshot, web }) {
   return <ForecastDisplay display={display} places={web.places} />;
 }
 
-// A touch or a mouse press on the page selector or the edit button must not start a drag of the card.
+// A touch or a mouse press on the edit button must not start a drag of the card.
 function stopPress(event) {
   event.stopPropagation();
 }
@@ -141,8 +143,8 @@ function EditPanel({ web, display, onSave, onClose }) {
       <form className="add-form editor-form" onSubmit={save}>
         <OptionFields kind={display.kind} web={web} fields={fields} onChange={change} />
         <div className="edit-actions">
-          <button type="submit" className="primary">Save</button>
-          <button type="button" className="ghost" onClick={onClose}>Cancel</button>
+          <button type="submit" className="action-apply">Save</button>
+          <button type="button" className="action-cancel" onClick={onClose}>Cancel</button>
         </div>
         {message ? <p className="notice" role="status">{message}</p> : null}
       </form>
@@ -150,21 +152,34 @@ function EditPanel({ web, display, onSave, onClose }) {
   );
 }
 
+// How the dashboard works while it is unlocked: shown as a tooltip beside Add widget.
+const HOW_IT_WORKS = "Drag a display to move it. Drag it to the left or right edge to carry it to the next "
+  + "page, and release it there. Drag it to the top of the screen to remove it. Pull its corner to resize it. "
+  + "The pencil changes its options.";
+// The width, in pixels, of the edge strips that turn the page, and the time before each turn.
+const EDGE_WIDTH = 48;
+const FLIP_MS = 300;
+// The pointer must move this far before a press becomes a drag: a click on a card stays a click.
+const DRAG_START_PIXELS = 4;
+
 // The dashboard: the displays on pages, each page a grid that the user moves and resizes
-// when the layout is unlocked. The positions and the pages are saved through onSave(web)
-// when a gesture ends. Dragging a display up to the zone at the top of the screen removes
-// it, after a confirmation. On a phone the displays are stacked in order and cannot be
-// moved, so they cannot be removed there either.
+// when the layout is unlocked. A display is carried with the pointer: the grid lays the others out
+// around it, and at the left or right edge the page turns so that it can be dropped on the next one.
+// The positions and the pages are saved through onSave(web) when a gesture ends. Dragging a display
+// up to the zone at the top of the screen removes it, after a confirmation. On a phone the displays
+// are stacked in order and cannot be moved, so they cannot be removed there either.
 export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
   const narrow = useNarrow();
   const unlocked = !locked;
+  // Displays can be moved and resized only on a wide screen while the layout is unlocked.
+  const movable = unlocked && !narrow;
   const pageCount = pageCountOf(web);
-  // Whether a display is being dragged, and whether its pointer is over the removal zone.
+  // Whether a display is being dragged, and whether the pointer is over the removal zone.
   const [dragging, setDragging] = useState(false);
   const [overZone, setOverZone] = useState(false);
   // Whether the pointer is beyond the right edge of the visible pages: a release there makes a new page.
   const [overRight, setOverRight] = useState(false);
-  // The visible area of the pages, measured for the edge test.
+  // The visible area of the pages, measured for the edge tests.
   const frame = useRef(null);
   // The display dropped on the zone, waiting for the user's confirmation.
   const [pending, setPending] = useState(null);
@@ -176,54 +191,101 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
   // of range, and no effect writes it back (a page being added is not counted until it is saved).
   const [pageIndex, setPageIndex] = useState(0);
   const current = clampPage(pageIndex, pageCount);
+  // The timer reads the current page and the page count between two renders, so it keeps them in refs.
+  const pageRef = useRef(current);
+  pageRef.current = current;
+  const countRef = useRef(pageCount);
+  countRef.current = pageCount;
   // The page the embedded add form is for, or null while the form is closed.
   const [panelPage, setPanelPage] = useState(null);
   // The display whose edit panel is open, or null. Only one panel (add or edit) is open at a time.
   const [editingId, setEditingId] = useState(null);
   // The top bar, measured for the room below the widgets when the grid is not shown.
   const bar = useRef(null);
+  // The display the pointer carries: its id, its cell on the page shown and its size. Null when none.
+  const [drag, setDrag] = useState(null);
+  // The same details, read at once by the pointer handlers (the state only redraws).
+  const dragRef = useRef(null);
+  // The layout of the page shown, as the grid lays it out. A drop saves it.
+  const layoutRef = useRef([]);
+  // The timer that turns the page while the pointer rests at an edge, and that edge's direction.
+  const flipTimer = useRef(null);
+  const flipDir = useRef(0);
+  useEffect(() => () => stopFlip(), []);
+  // A swipe turns the pages on a wide screen too, from anywhere but a card.
+  const swipe = useSwipe({ count: pageCount, current, go: setPageIndex, editing: movable, dragging });
 
-  // One set of layouts per page: each page lays out only its own displays.
-  const pageLayouts = useMemo(() => Array.from({ length: pageCount }, (_, page) => {
-    const displays = displaysOnPage(web, page);
+  const breakpoint = currentBreakpoint();
+  // The displays as they are drawn: a carried display sits on the page shown, so that it follows the
+  // page when the pointer takes it across an edge.
+  const shown = drag ? (setDisplayPage(web, drag.id, current).web || web) : web;
+
+  // One set of layouts per page: each page lays out only its own displays. The carried display takes
+  // the cell the pointer gives it on the page shown; the grid moves the others aside.
+  const pageLayouts = Array.from({ length: pageCount }, (_, page) => {
+    const displays = displaysOnPage(shown, page);
+    const placeOn = (stored, name) => (drag && page === current && name === breakpoint ? withPlacement(stored, drag) : stored);
     return {
-      desktop: toItems(placeDisplays(displays, web.layouts.desktop, COLUMNS.desktop)),
-      tablet: toItems(placeDisplays(displays, web.layouts.tablet, COLUMNS.tablet)),
+      desktop: toItems(placeDisplays(displays, placeOn(shown.layouts.desktop, "desktop"), COLUMNS.desktop)),
+      tablet: toItems(placeDisplays(displays, placeOn(shown.layouts.tablet, "tablet"), COLUMNS.tablet)),
       phone: toItems(stackedLayout(displays)),
     };
-  }), [web, pageCount]);
+  });
 
   // The layout of this device's screen: the one whose positions are saved.
   function currentBreakpoint() {
     return narrow ? "phone" : window.innerWidth >= BREAKPOINTS.desktop ? "desktop" : "tablet";
   }
 
-  // Called once a move or a resize is finished: the new positions of this page are saved,
-  // unless it is the phone's stacked layout (which is never stored).
-  function finish(layout) {
+  // Called once a resize is finished, or a drop: the new positions of this page are saved, against
+  // the document `base` (the page the display now belongs to). Not stored on the phone's stacked layout.
+  function finish(layout, base = web) {
     const name = currentBreakpoint();
     if (name === "phone") return;
     const stored = toStored(layout.map((item) => ({ id: item.i, x: item.x, y: item.y, w: item.w, h: item.h })));
-    onSave(setPageLayout(web, name, stored));
+    onSave(setPageLayout(base, name, stored));
   }
 
-  // A new page can be made by dragging a display beyond the visible right edge (while there is
+  // A new page can be made by carrying a display beyond the visible right edge (while there is
   // room for one more page).
   function beyondFrame(event) {
     const right = frame.current ? frame.current.getBoundingClientRect().right : Infinity;
-    return unlocked && pageCount < PAGES_MAX && isBeyondRight(pointerX(event), right);
+    // Only the last page makes a new one: on the others, the edge turns the page instead.
+    return unlocked && current === pageCount - 1 && pageCount < PAGES_MAX && isBeyondRight(pointerX(event), right);
   }
 
-  function drag(layout, oldItem, newItem, placeholder, event) {
-    setDragging(true);
-    setOverZone(inRemoveZone(pointerY(event), REMOVE_ZONE_HEIGHT));
-    setOverRight(beyondFrame(event));
+  // The page turns while the pointer rests at an edge: once per FLIP_MS, and it stops at the first or
+  // the last page, or when the pointer leaves the edge.
+  function stopFlip() {
+    clearInterval(flipTimer.current);
+    flipTimer.current = null;
+    flipDir.current = 0;
+  }
+
+  function flipPage(dir) {
+    const next = pageRef.current + dir;
+    if (next < 0 || next >= countRef.current) {
+      stopFlip();
+      return;
+    }
+    pageRef.current = next;
+    setPageIndex(next);
+  }
+
+  function watchEdge(event) {
+    const rect = frame.current ? frame.current.getBoundingClientRect() : null;
+    const dir = rect ? edgeDirection(pointerX(event), rect.left, rect.right, EDGE_WIDTH) : 0;
+    if (dir === flipDir.current) return;
+    stopFlip();
+    if (dir === 0) return;
+    flipDir.current = dir;
+    flipTimer.current = setInterval(() => flipPage(dir), FLIP_MS);
   }
 
   // The display goes to a new page, placed by the grid in free room there; the other displays
-  // of this page keep their places.
-  function moveToNewPage(id, layout) {
-    const added = addPage(web);
+  // of this page keep their places. `base` is the document with the display on its page already.
+  function moveToNewPage(id, layout, base = web) {
+    const added = addPage(base);
     if (added.error) return apply(added);
     const target = pageCountOf(added.web) - 1;
     const moved = setDisplayPage(forgetPosition(added.web, id), id, target);
@@ -232,23 +294,6 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
     const stored = toStored(layout.filter((item) => item.i !== id)
       .map((item) => ({ id: item.i, x: item.x, y: item.y, w: item.w, h: item.h })));
     return onSave(name === "phone" ? moved.web : setPageLayout(moved.web, name, stored));
-  }
-
-  // A display released on the top zone is not moved: it waits for the confirmation instead.
-  // Released beyond the right edge, it moves to a new page.
-  function drop(layout, oldItem, newItem, placeholder, event) {
-    setDragging(false);
-    setOverZone(false);
-    setOverRight(false);
-    if (inRemoveZone(pointerY(event), REMOVE_ZONE_HEIGHT)) {
-      setPending(newItem.i);
-      return;
-    }
-    if (beyondFrame(event)) {
-      moveToNewPage(newItem.i, layout);
-      return;
-    }
-    finish(layout);
   }
 
   function cancelRemoval() {
@@ -270,13 +315,6 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
     }
     setMessage("");
     onSave(result.web);
-  }
-
-  // Moving a display off the last page may leave that page empty: it is then removed too.
-  function movePage(id, page) {
-    const moved = setDisplayPage(web, id, page);
-    if (moved.error) return apply(moved);
-    return apply({ web: trimEmptyLastPage(moved.web) });
   }
 
   // The pixels from the top of the window to the first grid row: the grid's top when it is
@@ -331,6 +369,107 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
     setPanelPage(target);
   }
 
+  // The cell under the pointer on the page shown, with the grab point of the display kept under the
+  // pointer, and the display kept inside the grid's columns.
+  function cellUnder(event, carried) {
+    const grid = frame.current ? frame.current.getBoundingClientRect() : null;
+    if (!grid) return null;
+    const columns = COLUMNS[breakpoint];
+    const cell = cellAt(event.clientX - grid.left - carried.offsetX, event.clientY - grid.top - carried.offsetY, {
+      gridWidth: grid.width,
+      columns,
+      margin: GRID_MARGIN,
+      rowStep: ROW_HEIGHT + GRID_MARGIN,
+    });
+    return { x: Math.min(cell.x, columns - carried.w), y: cell.y };
+  }
+
+  // A press on a card starts a drag of it, unless it is on a control (the edit button, a resize corner).
+  function onCellPointerDown(event, display) {
+    if (!movable || event.button !== 0) return;
+    if (event.target.closest("button, select, input, textarea, a, .react-resizable-handle")) return;
+    const item = pageLayouts[current][breakpoint].find((entry) => entry.i === display.id);
+    if (!item) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    dragRef.current = {
+      id: display.id,
+      from: current,
+      x: item.x,
+      y: item.y,
+      w: item.w,
+      h: item.h,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function onCellPointerMove(event) {
+    const carried = dragRef.current;
+    if (!carried) return;
+    if (!carried.active) {
+      if (Math.hypot(event.clientX - carried.startX, event.clientY - carried.startY) < DRAG_START_PIXELS) return;
+      carried.active = true;
+      setDragging(true);
+    }
+    const spot = cellUnder(event, carried);
+    if (spot) {
+      carried.x = spot.x;
+      carried.y = spot.y;
+    }
+    setDrag({ id: carried.id, x: carried.x, y: carried.y, w: carried.w, h: carried.h });
+    setOverZone(inRemoveZone(pointerY(event), REMOVE_ZONE_HEIGHT));
+    setOverRight(beyondFrame(event));
+    watchEdge(event);
+  }
+
+  function onCellPointerUp(event) {
+    const carried = dragRef.current;
+    dragRef.current = null;
+    if (carried && carried.active) endDrag(carried, event, false);
+  }
+
+  function onCellPointerCancel(event) {
+    const carried = dragRef.current;
+    dragRef.current = null;
+    if (carried && carried.active) endDrag(carried, event, true);
+  }
+
+  // The end of a drag: the display is saved where it was dropped, on the page the view shows. On the
+  // removal zone it waits for the confirmation, and it goes back to its own page while it waits.
+  function endDrag(carried, event, cancelled) {
+    stopFlip();
+    setDrag(null);
+    setDragging(false);
+    setOverZone(false);
+    setOverRight(false);
+    const backToOrigin = () => {
+      if (carried.from !== current) setPageIndex(carried.from);
+    };
+    if (cancelled) {
+      backToOrigin();
+      return;
+    }
+    if (inRemoveZone(pointerY(event), REMOVE_ZONE_HEIGHT)) {
+      backToOrigin();
+      setPending(carried.id);
+      return;
+    }
+    // Dropped on another page than the one it came from: it joins this page, and the page it left
+    // is trimmed if that was its last display.
+    const base = carried.from === current
+      ? web
+      : trimEmptyLastPage(setDisplayPage(web, carried.id, current).web);
+    if (beyondFrame(event)) {
+      moveToNewPage(carried.id, layoutRef.current, base);
+      return;
+    }
+    finish(layoutRef.current, base);
+  }
+
   const pendingDisplay = pending === null ? null : web.displays.find((display) => display.id === pending);
   const editing = unlocked && !narrow;
   // The edit panel is shown only while the layout is unlocked on a wide screen, for a display that
@@ -349,6 +488,11 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
           <UI.add size={14} aria-hidden="true" />
           Add widget
         </button>
+      ) : null}
+      {unlocked ? (
+        <span className="dashboard-info" role="img" tabIndex={0} aria-label={HOW_IT_WORKS} title={HOW_IT_WORKS}>
+          <UI.info size={14} aria-hidden="true" />
+        </span>
       ) : null}
       {message ? <p className="notice dashboard-message" role="status">{message}</p> : null}
     </div>
@@ -387,58 +531,60 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
     );
   }
 
-  const pages = pageLayouts.map((layouts, page) => (
-    <ResponsiveGrid
-      key={`${page}-${gridKey}`}
-      className="grid"
-      breakpoints={BREAKPOINTS}
-      cols={COLUMNS}
-      layouts={layouts}
-      rowHeight={ROW_HEIGHT}
-      margin={[GRID_MARGIN, GRID_MARGIN]}
-      containerPadding={[0, 0]}
-      isDraggable={!narrow && unlocked}
-      isResizable={!narrow && unlocked}
-      draggableCancel=".page-picker, .edit-button"
-      onDragStart={() => setDragging(true)}
-      onDrag={drag}
-      onDragStop={drop}
-      onResizeStop={finish}
-    >
-      {displaysOnPage(web, page).map((display) => (
-        <div key={display.id} className={editing && isEditable(display.kind) ? "grid-cell editable" : "grid-cell"}>
-          {editing && isEditable(display.kind) ? (
-            <button
-              type="button"
-              className="edit-button"
-              aria-label={`Edit ${titleOf(display)}`}
-              title="Edit"
-              onMouseDown={stopPress}
-              onTouchStart={stopPress}
-              onClick={() => openEdit(display.id)}
+  // The grid of one page. Its cards are moved by the pointer handlers above, not by the grid, so
+  // that a carried card can cross to the next page; the grid only lays them out and resizes them.
+  function gridOf(page, key) {
+    return (
+      <ResponsiveGrid
+        key={key}
+        className="grid"
+        breakpoints={BREAKPOINTS}
+        cols={COLUMNS}
+        layouts={pageLayouts[page]}
+        rowHeight={ROW_HEIGHT}
+        margin={[GRID_MARGIN, GRID_MARGIN]}
+        containerPadding={[0, 0]}
+        isDraggable={false}
+        isResizable={movable}
+        onLayoutChange={(layout) => {
+          if (page === current) layoutRef.current = layout;
+        }}
+        onResizeStop={(layout) => finish(layout)}
+      >
+        {displaysOnPage(shown, page).map((display) => {
+          const classes = ["grid-cell"];
+          if (editing && isEditable(display.kind)) classes.push("editable");
+          if (movable) classes.push("movable");
+          if (drag && drag.id === display.id) classes.push("carried");
+          return (
+            <div
+              key={display.id}
+              className={classes.join(" ")}
+              onPointerDown={(event) => onCellPointerDown(event, display)}
+              onPointerMove={onCellPointerMove}
+              onPointerUp={onCellPointerUp}
+              onPointerCancel={onCellPointerCancel}
             >
-              <UI.edit size={14} aria-hidden="true" />
-            </button>
-          ) : null}
-          {unlocked ? (
-            <select
-              className="page-picker"
-              aria-label={`Page of ${titleOf(display)}`}
-              value={displayPageOf(display)}
-              onChange={(event) => movePage(display.id, Number(event.target.value))}
-              onMouseDown={stopPress}
-              onTouchStart={stopPress}
-            >
-              {Array.from({ length: pageCount }, (_, target) => (
-                <option key={target} value={target}>Page {target + 1}</option>
-              ))}
-            </select>
-          ) : null}
-          {renderDisplay(display, { snapshot, web })}
-        </div>
-      ))}
-    </ResponsiveGrid>
-  ));
+              {editing && isEditable(display.kind) ? (
+                <button
+                  type="button"
+                  className="edit-button action action-edit"
+                  aria-label={`Edit ${titleOf(display)}`}
+                  title="Edit"
+                  onMouseDown={stopPress}
+                  onTouchStart={stopPress}
+                  onClick={() => openEdit(display.id)}
+                >
+                  <UI.edit size={14} aria-hidden="true" />
+                </button>
+              ) : null}
+              {renderDisplay(display, { snapshot, web })}
+            </div>
+          );
+        })}
+      </ResponsiveGrid>
+    );
+  }
 
   return (
     <>
@@ -461,15 +607,22 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
         </div>
       ) : null}
 
-      <div ref={frame}>
-        <PageCarousel
-          pages={pages}
-          editing={editing}
-          dragging={dragging}
-          page={current}
-          onPageChange={setPageIndex}
-        />
-      </div>
+      {narrow ? (
+        <div ref={frame}>
+          <PageCarousel
+            pages={pageLayouts.map((_, page) => gridOf(page, `${page}-${gridKey}`))}
+            editing={editing}
+            dragging={dragging}
+            page={current}
+            onPageChange={setPageIndex}
+          />
+        </div>
+      ) : (
+        <div ref={frame} className="carousel" onTouchStart={swipe.onTouchStart} onTouchEnd={swipe.onTouchEnd}>
+          {gridOf(current, `grid-${gridKey}`)}
+          <PageControls current={current} count={pageCount} onGo={setPageIndex} />
+        </div>
+      )}
 
       {pendingDisplay ? (
         <div className="confirm-overlay">
@@ -477,7 +630,7 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
             <p>Remove <strong>{titleOf(pendingDisplay)}</strong> from the dashboard?</p>
             <div className="confirm-actions">
               <button type="button" className="danger" onClick={confirmRemoval}>Remove</button>
-              <button type="button" className="ghost" onClick={cancelRemoval}>Cancel</button>
+              <button type="button" className="action-cancel" onClick={cancelRemoval}>Cancel</button>
             </div>
           </div>
         </div>

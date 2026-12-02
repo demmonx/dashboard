@@ -112,7 +112,7 @@ export default function Configuration({ settings, catalog, onSave, saving }) {
                   >
                     Confirm
                   </button>
-                  <button type="button" className="ghost" onClick={() => setConfirmReset(false)}>
+                  <button type="button" className="action-cancel" onClick={() => setConfirmReset(false)}>
                     Cancel
                   </button>
                 </div>

@@ -514,12 +514,12 @@ if __name__ == "__main__":
 
 
 class UsbScreenSwitchTest(unittest.TestCase):
-    """The USB screen editor is shown by default; the owner may hide it for web-only use."""
+    """The USB screen editor is hidden by default; the owner turns it on in Settings."""
 
-    def test_on_by_default_and_kept(self):
-        self.assertTrue(web_settings.default()["usb_screen"])
-        self.assertTrue(web_settings.check({})["usb_screen"])
-        self.assertFalse(web_settings.check({"usb_screen": False})["usb_screen"])
+    def test_hidden_by_default_and_kept_when_turned_on(self):
+        self.assertFalse(web_settings.default()["usb_screen"])
+        self.assertFalse(web_settings.check({})["usb_screen"])
+        self.assertTrue(web_settings.check({"usb_screen": True})["usb_screen"])
 
     def test_a_value_that_is_not_true_or_false_is_refused(self):
         for value in ("yes", 1, None):

@@ -46,7 +46,7 @@ from typing import TYPE_CHECKING
 
 from PIL import Image, ImageDraw
 
-from usb_dashboard import config, logfile
+from usb_dashboard import config, logfile, platform_support
 from usb_dashboard import reload as config_reload
 from usb_dashboard import metrics_api, metrics_client, pairing_notice
 from usb_dashboard.connection_alert import ConnectionAlert
@@ -183,12 +183,13 @@ WM_QUIT = 0x0012
 def start_hotkeys(bindings: list[tuple[str, Callable[[], None]]]):
     """Start the shortcut thread for these bindings; None when there are none.
 
-    Windows-only, hence imported here (see main). The thread ends with the program.
+    Imported here, through the registry of the running system (see main). The thread ends with the program.
     """
     if not bindings:
         return None
-    from usb_dashboard.hotkey_listener import HotkeyListener
-    listener = HotkeyListener(bindings)
+    # The implementation of the running system: hotkey_listener (Windows) or
+    # hotkey_listener_linux (X11). Both have the same interface.
+    listener = platform_support.backend("hotkeys").HotkeyListener(bindings)
     listener.start()
     return listener
 
@@ -202,6 +203,11 @@ def stop_hotkeys(listener) -> None:
     the old thread would be refused).
     """
     if listener is None or not listener.is_alive():
+        return
+    if platform_support.current_os() == platform_support.LINUX:
+        # The X11 listener has a stop() that ungrabs the keys; it is joined like the other.
+        listener.stop()
+        listener.join(timeout=2.0)
         return
     user32 = ctypes.WinDLL("user32", use_last_error=True)
     user32.PostThreadMessageW(listener.native_id, WM_QUIT, 0, 0)
@@ -504,8 +510,7 @@ def make_popup(args):
         return None
     # Imported here: the window is Windows-only, and a run with --no-popup or --preview
     # does not need it.
-    from usb_dashboard.popup import CornerPopup
-    popup = CornerPopup()
+    popup = platform_support.backend("popup").CornerPopup()
     popup.start()
     return popup
 
@@ -518,8 +523,8 @@ def pairing_show(popup):
     if popup is None:
         return lambda text: log(f"pairing: {text}")
     # Imported with the window (see make_popup): the colour is a constant of popup.py.
-    from usb_dashboard.popup import PAIRING_BACKGROUND
-    return lambda text: popup.show(text, PAIRING_BACKGROUND)
+    pairing_background = platform_support.backend("popup").PAIRING_BACKGROUND
+    return lambda text: popup.show(text, pairing_background)
 
 
 def main() -> None:
@@ -558,6 +563,9 @@ def main() -> None:
                         help="when the service runs inside this program, let phones and "
                              "tablets reach it on the local network (phones pair with a code)")
     args = parser.parse_args()
+    # The system is detected once, here at start-up: every part that differs between
+    # systems (the sensors, the audio, the notice, the shortcuts) is then chosen by it.
+    platform_support.current_os()
 
     # Started at logon there is no console: pythonw has no stdout or stderr, so an
     # error would vanish and the dashboard would just not appear. With --log, both

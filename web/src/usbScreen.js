@@ -350,6 +350,27 @@ export function movePage(document, index, delta) {
   return { document: withPages(document, moved) };
 }
 
+// Moves the page at `from` so that it ends at the place `to` of the list. This is the drag
+// and drop of the Pages list: the order is the order of the next and previous page shortcuts,
+// as for movePage. A place outside the list is refused; a drop at the same place changes nothing.
+export function reorderPages(document, from, to) {
+  const pages = pagesOf(document);
+  if (!pages[from]) return { error: "No such page." };
+  if (!Number.isInteger(to) || to < 0 || to >= pages.length) return { error: "No such place for the page." };
+  if (from === to) return { document };
+  const moved = [...pages];
+  const [page] = moved.splice(from, 1);
+  moved.splice(to, 0, page);
+  return { document: withPages(document, moved) };
+}
+
+// The place a page takes when it is dropped in front of the row `target` (the rows are
+// numbered before the move). Taking the page out shifts the rows below it, so a drop just
+// after its own row lands one place earlier.
+export function pageDropIndex(from, target) {
+  return target > from ? target - 1 : target;
+}
+
 // The first place, scanning from the top, where a box of this size fits on the screen.
 // Two passes, as layout.free_spot: first on a grid of 5 pixels, which gives tidy
 // positions when there is room, then pixel by pixel for a tight fit.
@@ -395,11 +416,18 @@ function pageWidgets(document, pageIndex) {
 }
 
 // Adds a widget of a kind to a page, where it fits, with the catalog's default options.
-export function addWidget(document, pageIndex, kindName, catalog) {
+export function addWidget(document, pageIndex, kindName, catalog, options = {}) {
   const widgets = pageWidgets(document, pageIndex);
   if (!widgets) return { error: "No such page." };
   const kind = kindOf(catalog, kindName);
   if (!kind) return { error: `Unknown kind of widget: "${kindName}".` };
+  // The options given (from the add popup) replace the defaults; each one is checked as the
+  // options panel checks it, so that an invalid value is refused before the widget exists.
+  const chosen = { ...defaultOptions(catalog, kindName), ...options };
+  for (const option of kind.options) {
+    const problem = optionError(option, chosen[option.name]);
+    if (problem) return { error: `${kind.label}: ${problem}` };
+  }
   const spot = freeSpot(widgets, kind.width, kind.height, catalog);
   if (!spot) return { error: "The screen has no free room left for this widget. Remove or move a widget, then try again." };
   const widget = {
@@ -407,7 +435,7 @@ export function addWidget(document, pageIndex, kindName, catalog) {
     type: kindName,
     x: spot.x,
     y: spot.y,
-    options: defaultOptions(catalog, kindName),
+    options: chosen,
   };
   return { document: withWidgets(document, pageIndex, [...widgets, widget]) };
 }
@@ -633,4 +661,73 @@ export const USB_SECTIONS = ["pages", "shortcuts"];
 // first sub-menu, so that the view never opens on an empty screen.
 export function sectionOf(name) {
   return USB_SECTIONS.includes(name) ? name : USB_SECTIONS[0];
+}
+
+// Arranges the widgets of a page automatically: in the order of the list, each one goes to the
+// first free place on the screen where it fits (the same search as adding a widget). Nothing is
+// overlapped and everything stays on the screen. Refused, with the widget named, when a widget
+// has no room left. The positions are pixels, as before: only the place of each widget changes.
+export function arrangeAutomatically(document, pageIndex, catalog) {
+  const widgets = pageWidgets(document, pageIndex);
+  if (!widgets) return { error: "No such page." };
+  const placed = [];
+  const positions = {};
+  for (const widget of widgets) {
+    const size = boxOf({ ...widget, x: 0, y: 0 }, catalog);
+    if (!size) return { error: `${widget.id}: unknown kind of widget.` };
+    const spot = freeSpot(placed, size.width, size.height, catalog);
+    if (!spot) return { error: `No room left on this page for ${widget.id}.` };
+    positions[widget.id] = spot;
+    placed.push({ ...widget, ...spot });
+  }
+  return applyPositions(document, pageIndex, positions);
+}
+
+// How far a page row moves while another page is dragged, so that the list shows the order the
+// drop would give before the pointer is released. `from` is the dragged row, `target` the place it
+// would be dropped in front of (the rows above the pointer, as the drag counts them), `step` the
+// distance between two rows. The dragged row itself follows the pointer, so it is not here.
+export function rowShift(number, from, target, step) {
+  if (number === from || !Number.isFinite(step)) return 0;
+  if (from < target && number > from && number < target) return -step;
+  if (target < from && number >= target && number < from) return step;
+  return 0;
+}
+
+// Sets all the options of a widget at once, as the options popup confirms them. Every option is
+// checked as the add popup checks it: an invalid value is refused and nothing changes.
+export function setWidgetOptions(document, pageIndex, widgetId, options, catalog) {
+  const widgets = pageWidgets(document, pageIndex);
+  if (!widgets) return { error: "No such page." };
+  const widget = widgets.find((item) => item.id === widgetId);
+  if (!widget) return { error: `No widget called "${widgetId}".` };
+  const kind = kindOf(catalog, widget.type);
+  if (!kind) return { error: `Unknown kind of widget: "${widget.type}".` };
+  for (const option of kind.options) {
+    const problem = optionError(option, options[option.name]);
+    if (problem) return { error: `${kind.label}: ${problem}` };
+  }
+  return {
+    document: withWidgets(document, pageIndex, widgets.map((item) => (
+      item.id === widgetId ? { ...item, options: { ...item.options, ...options } } : item
+    ))),
+  };
+}
+
+// Sorts the keys of every object, so that two documents with the same content compare equal.
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+  }
+  return value;
+}
+
+// True when the pages and the shortcuts already are the defaults: Use defaults then has nothing to
+// change, so its button stays off.
+export function isDefaultDocument(document, catalog) {
+  const defaults = useDefaults(document, catalog).document;
+  const current = { hotkeys: document.hotkeys || {}, pages: document.pages };
+  return JSON.stringify(canonical({ hotkeys: defaults.hotkeys, pages: defaults.pages }))
+    === JSON.stringify(canonical(current));
 }

@@ -2,8 +2,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
+  arrangeAutomatically,
+  rowShift,
   addPage,
   addWidget,
+  setWidgetOptions,
+  isDefaultDocument,
+  useDefaults,
   applyPositions,
   boxOf,
   defaultOptions,
@@ -13,6 +18,7 @@ import {
   hotkeyErrors,
   idRegExp,
   intersects,
+  screenOf,
   layoutErrors,
   moveWidget,
   movePage,
@@ -20,11 +26,13 @@ import {
   nextWidgetId,
   normalizeHotkey,
   optionError,
+  pageDropIndex,
   planMove,
   pushBoxes,
   removePage,
   removeWidget,
   renamePage,
+  reorderPages,
   setHotkey,
   setOption,
   setPageHotkey,
@@ -36,6 +44,7 @@ import {
   widgetErrors,
 } from "../src/usbScreen.js";
 import UsbScreen from "../src/components/UsbScreen.jsx";
+import { WIDGET_ICONS } from "../src/icons.js";
 
 // A small description with the same shape as usb_catalog.describe() (see its docstring).
 const CATALOG = {
@@ -253,6 +262,44 @@ describe("pages", () => {
     expect(movePage(two, 0, -1).document).toEqual(two);
   });
 
+  it("refuses a rename to a taken, empty or too long name", () => {
+    const two = documentWith([MAIN, { name: "Games", hotkey: "", widgets: [] }]);
+    expect(renamePage(two, 1, "Main").error).toMatch(/already called/);
+    expect(renamePage(two, 1, "   ").error).toMatch(/needs a name/);
+    expect(renamePage(two, 1, "x".repeat(61)).error).toMatch(/longer than 60/);
+    expect(renamePage(two, 1, "Games").error).toBeUndefined();
+  });
+
+  it("refuses a new page with a name that is too long", () => {
+    expect(addPage(documentWith([MAIN]), "x".repeat(61)).error).toMatch(/longer than 60/);
+  });
+
+  it("moves a page forward, backward, and refuses a drop out of the list", () => {
+    const three = documentWith([
+      { name: "A", hotkey: "", widgets: [] },
+      { name: "B", hotkey: "", widgets: [] },
+      { name: "C", hotkey: "", widgets: [] },
+    ]);
+    const names = (doc) => doc.pages.map((page) => page.name);
+    expect(names(reorderPages(three, 0, 2).document)).toEqual(["B", "C", "A"]);
+    expect(names(reorderPages(three, 2, 0).document)).toEqual(["C", "A", "B"]);
+    expect(reorderPages(three, 1, 1).document).toEqual(three);
+    expect(reorderPages(three, 0, 3).error).toMatch(/No such place/);
+    expect(reorderPages(three, 0, -1).error).toMatch(/No such place/);
+    expect(reorderPages(three, 7, 0).error).toMatch(/No such page/);
+  });
+
+  it("turns the row of a drop into the final place of the page", () => {
+    // Dropped in front of row 2 when the page comes from row 0: it ends at place 1.
+    expect(pageDropIndex(0, 2)).toBe(1);
+    expect(pageDropIndex(2, 0)).toBe(0);
+    // Dropped just under its own row, or in front of the row below it: nothing moves.
+    expect(pageDropIndex(1, 1)).toBe(1);
+    expect(pageDropIndex(1, 2)).toBe(1);
+    // Dropped after the last row: the page goes to the end.
+    expect(pageDropIndex(0, 3)).toBe(2);
+  });
+
   it("sets the shortcut that jumps to a page, leaving the others", () => {
     const two = documentWith([MAIN, { name: "Games", hotkey: "", widgets: [] }]);
     const result = setPageHotkey(two, 1, "ctrl+alt+2");
@@ -463,6 +510,13 @@ describe("the sub-menus", () => {
 });
 
 describe("the view module", () => {
+  it("gives each widget kind of the screen its own icon, and the generic one stays for the rest", () => {
+    for (const type of ["clock", "weather", "forecast", "cpu", "gpu", "ram", "disk", "network", "audio", "graph", "processes", "timer", "rss"]) {
+      expect(typeof WIDGET_ICONS[type]).toBe("object");
+    }
+    expect(WIDGET_ICONS.unknown).toBeUndefined();
+  });
+
   it("loads, so that its JSX compiles and its default export is the component", () => {
     expect(typeof UsbScreen).toBe("function");
   });
@@ -497,6 +551,169 @@ describe("the view module", () => {
     expect(html).toContain("Start / pause (one key)");
     expect(html).not.toContain('class="usb-screen"');
     // The save bar is shared by both sub-menus.
-    expect(html).toContain("Save the USB screen");
+    expect(html).not.toContain("Save the USB screen");
+  });
+
+  it("gives the aspect ratio to the drawing itself, so that the drawing has a height", () => {
+    const html = renderToStaticMarkup(createElement(UsbScreen, {
+      settings: documentWith([MAIN]),
+      catalog: CATALOG,
+      onSave: () => {},
+      saving: false,
+    }));
+    // The ratio on the drawing, not on the section: the drawing's children are all absolute.
+    expect(html).toMatch(/class="usb-screen"[^>]*aspect-ratio/);
+    expect(html).not.toMatch(/class="usb-view[^"]*"[^>]*aspect-ratio/);
+  });
+
+  it("draws the add and remove actions as icons with an accessible name, and the moves in the warning colour", () => {
+    const html = renderToStaticMarkup(createElement(UsbScreen, {
+      settings: documentWith([MAIN]),
+      catalog: CATALOG,
+      onSave: () => {},
+      saving: false,
+    }));
+    expect(html).toContain('aria-label="Add page"');
+    expect(html).toContain('aria-label="Edit page"');
+    expect(html).toContain('aria-label="Add widget"');
+    expect(html).toContain('aria-label="Remove page"');
+    // The shared action classes: add green, edit yellow, remove red, the same size (actions.css).
+    expect(html).toContain('action action-add');
+    expect(html).toContain('class="action action-edit"');
+    expect(html).toContain('action action-remove');
+    expect(html).toContain('class="usb-arrange"');
+    // The visible text is gone from the icon buttons; only the accessible name remains.
+    expect(html).not.toContain(">Add page<");
+    expect(html).not.toContain(">Add widget<");
+    expect(html).not.toContain(">Remove this page<");
+  });
+
+  it("no longer shows the Move buttons nor the inline rename field", () => {
+    const html = renderToStaticMarkup(createElement(UsbScreen, {
+      settings: documentWith([MAIN]),
+      catalog: CATALOG,
+      onSave: () => {},
+      saving: false,
+    }));
+    expect(html).not.toContain("Move up");
+    expect(html).not.toContain("Move down");
+    expect(html).not.toContain("Move up");
+    expect(html).not.toContain("Move down");
+    expect(html).not.toContain("Name of the page");
+    expect(html).not.toContain(">Rename<");
+  });
+
+  it("shows neither the magnet and snapping switches nor the size caption: both stay on", () => {
+    const html = renderToStaticMarkup(createElement(UsbScreen, {
+      settings: documentWith([MAIN]),
+      catalog: CATALOG,
+      onSave: () => {},
+      saving: false,
+    }));
+    expect(html).not.toContain("move aside");
+    expect(html).not.toContain("swaps them");
+    expect(html).not.toContain("Magnet");
+    expect(html).not.toContain("Snap to edges");
+    expect(html).not.toContain("Snapping: edges");
+    expect(html).not.toContain("Drag a box to move it");
+  });
+});
+
+describe("arranging a page automatically", () => {
+  it("places every widget on the screen, without overlapping, in the order of the list", () => {
+    const document = documentWith([MAIN]);
+    const result = arrangeAutomatically(document, 0, CATALOG);
+    expect(result.error).toBeUndefined();
+    const widgets = result.document.pages[0].widgets;
+    expect(widgets[0]).toMatchObject({ x: 0, y: 0 });
+    const boxes = widgets.map((widget) => boxOf(widget, CATALOG));
+    for (const box of boxes) {
+      expect(box.x + box.width).toBeLessThanOrEqual(screenOf(CATALOG).width);
+      expect(box.y + box.height).toBeLessThanOrEqual(screenOf(CATALOG).height);
+    }
+    boxes.forEach((box, index) => {
+      boxes.slice(index + 1).forEach((other) => expect(intersects(box, other)).toBe(false));
+    });
+  });
+
+  it("refuses, naming the widget, when the page has no room left", () => {
+    const many = Array.from({ length: 40 }, (_, index) => ({ id: `clock${index}`, type: "clock", x: 0, y: 0, options: {} }));
+    const result = arrangeAutomatically(documentWith([{ ...MAIN, widgets: many }]), 0, CATALOG);
+    expect(result.error).toMatch(/No room left on this page for clock/);
+  });
+
+  it("refuses an unknown page", () => {
+    expect(arrangeAutomatically(documentWith([MAIN]), 5, CATALOG).error).toBe("No such page.");
+  });
+});
+
+describe("the live order while a page is dragged", () => {
+  it("moves the rows in between when a page is dragged down or up, and no others", () => {
+    // Dragging row 0 below row 2: rows 1 and 2 move up, row 3 stays.
+    expect(rowShift(1, 0, 3, 40)).toBe(-40);
+    expect(rowShift(2, 0, 3, 40)).toBe(-40);
+    expect(rowShift(3, 0, 3, 40)).toBe(0);
+    // Dragging row 3 above row 1: rows 1 and 2 move down.
+    expect(rowShift(1, 3, 1, 40)).toBe(40);
+    expect(rowShift(2, 3, 1, 40)).toBe(40);
+    expect(rowShift(0, 3, 1, 40)).toBe(0);
+    // Dropped where it already is: nothing moves.
+    expect(rowShift(1, 1, 1, 40)).toBe(0);
+    expect(rowShift(2, 1, 2, 40)).toBe(0);
+  });
+
+  it("moves nothing before the row distances are known", () => {
+    expect(rowShift(1, 0, 3, Infinity)).toBe(0);
+  });
+});
+
+describe("adding a widget with the options chosen in its popup", () => {
+  it("takes the options given instead of the defaults", () => {
+    const result = addWidget(documentWith([MAIN]), 0, "graph", CATALOG, { minutes: "30" });
+    expect(result.error).toBeUndefined();
+    const added = result.document.pages[0].widgets.at(-1);
+    expect(added.options).toMatchObject({ metric: "cpu", minutes: "30" });
+  });
+
+  it("keeps the defaults for the options not given", () => {
+    const result = addWidget(documentWith([MAIN]), 0, "graph", CATALOG);
+    expect(result.document.pages[0].widgets.at(-1).options.minutes).toBe("10");
+  });
+
+  it("refuses an invalid option, naming the kind, before the widget exists", () => {
+    const result = addWidget(documentWith([MAIN]), 0, "graph", CATALOG, { minutes: "0" });
+    expect(result.error).toMatch(/^History graph: /);
+    expect(result.document).toBeUndefined();
+  });
+});
+
+describe("setting all the options of a widget at once", () => {
+  it("sets the options given and keeps the others", () => {
+    const base = addWidget(documentWith([MAIN]), 0, "graph", CATALOG).document;
+    const result = setWidgetOptions(base, 0, "graph", { minutes: "25", metric: "gpu" }, CATALOG);
+    expect(result.error).toBeUndefined();
+    const graph = result.document.pages[0].widgets.find((widget) => widget.id === "graph");
+    expect(graph.options).toMatchObject({ metric: "gpu", minutes: "25" });
+  });
+
+  it("refuses an invalid value and changes nothing", () => {
+    const base = addWidget(documentWith([MAIN]), 0, "graph", CATALOG).document;
+    const result = setWidgetOptions(base, 0, "graph", { minutes: "0" }, CATALOG);
+    expect(result.error).toMatch(/^History graph: /);
+    expect(result.document).toBeUndefined();
+  });
+});
+
+describe("telling whether the document is the default one", () => {
+  it("is true for the default pages and shortcuts, whatever the key order", () => {
+    const defaults = useDefaults(documentWith([MAIN]), CATALOG).document;
+    expect(isDefaultDocument(defaults, CATALOG)).toBe(true);
+  });
+
+  it("is false once a widget has moved", () => {
+    const defaults = useDefaults(documentWith([MAIN]), CATALOG).document;
+    const moved = JSON.parse(JSON.stringify(defaults));
+    moved.pages[0].widgets[0].x += 10;
+    expect(isDefaultDocument(moved, CATALOG)).toBe(false);
   });
 });
