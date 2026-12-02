@@ -9,7 +9,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
-from dashboard.usb import autostart
+from dashboard.utils import autostart
+from dashboard.utils.service import USB
 
 NAMESPACE = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 
@@ -209,7 +210,7 @@ class MainTest(unittest.TestCase):
         """After installing, the user is told when it starts and where the log is."""
         with mock.patch.object(autostart, "install", return_value=Path("log.txt")) as install:
             status, out, _ = self.run_main("install", "--brightness", "80")
-        install.assert_called_once_with(["--brightness", "80"])
+        install.assert_called_once_with(["--brightness", "80"], USB)
         self.assertEqual(status, 0)
         self.assertIn("log.txt", out)
 
@@ -246,10 +247,11 @@ class LinuxDispatchTest(unittest.TestCase):
     def test_the_command_line_goes_to_the_linux_module(self):
         """main() hands the arguments to autostart_linux.main() when the system is Linux."""
         from dashboard.utils import platform_support
+        from dashboard.utils.service import USB
         with mock.patch.object(platform_support, "current_os",
-                               return_value=platform_support.LINUX),                 mock.patch("dashboard.usb.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
+                               return_value=platform_support.LINUX),                 mock.patch("dashboard.utils.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
             self.assertEqual(autostart.main(["status"]), 0)
-        linux_main.assert_called_once_with(["status"])
+        linux_main.assert_called_once_with(["status"], USB)
         schtasks.assert_not_called()
 
 

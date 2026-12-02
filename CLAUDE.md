@@ -96,13 +96,14 @@ to. No Python file lives at the root of the repository.
 
 - `dashboard/usb/`: the USB screen part only. The daemon (`daemon.py`, run with
   `python -m dashboard.usb.daemon`), the screen, the widgets (`widgets/`), the pages, the palette,
-  the configuration, the notices and the start-up.
+  the configuration, the notices, and the start-up command of the USB screen (`autostart.py`).
 - `dashboard/api/`: the web API (`python -m dashboard.api.metrics_api`), its client, the
   pairing, the internet data, the checks of the settings, and the built interface (`web_ui/`).
 - `dashboard/sensors/`: the hardware. The dispatcher and the Windows and Linux readers, the
   readings of the monitoring programs, and the diagnosis of a missing source.
 - `dashboard/utils/`: the shared helpers that depend on nothing else in the project (the log
-  file, the keyboard shortcut parser, the choice of the system's backend).
+  file, the keyboard shortcut parser, the choice of the system's backend), and the start-up of the
+  two services: `service.py` names them, `autostart.py` and `autostart_linux.py` register them.
 
 Dependencies go one way: `utils/` imports nothing from the project; `sensors/` imports `utils/`;
 `api/` and `usb/` import the others. One known exception: `sensors/dispatcher.py` imports

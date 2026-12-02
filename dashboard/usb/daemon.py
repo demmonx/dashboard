@@ -274,23 +274,6 @@ def page_interval(widgets: list[Widget], default: float) -> float:
     return min([default, *[seconds for seconds in requests if seconds is not None]])
 
 
-def start_metrics(url: str | None, lan: bool = False,
-                  settings_path: Path | None = None,
-                  port: int | None = None) -> metrics_api.MetricsServer | None:
-    """Point the widgets at the metrics service: the one named by `url`, or one started here.
-
-    Without a URL the service runs inside this process, on a free loopback port: the
-    usual setup, with nothing to start beside the daemon. Returns that embedded
-    server (to be kept alive), or None when an external service is used.
-    """
-    if url:
-        metrics_client.configure(url, report=log)
-        return None
-    server = metrics_api.start_embedded(lan=lan, settings_path=settings_path, port=port)
-    metrics_client.configure(server.url, report=log)
-    return server
-
-
 def refresh(screen: Screen, dashboard: Dashboard, previous: Image.Image,
             full: bool = False) -> tuple[Image.Image, int]:
     """Draw the current page and send what changed; return the image and the page shown.
@@ -563,16 +546,10 @@ def main() -> None:
                         help="append messages and errors to this file (for start-up, with no console)")
     parser.add_argument("--config", metavar="JSON",
                         help="configuration file (default: config.json)")
-    parser.add_argument("--metrics-url", metavar="URL",
-                        help="read the figures from this metrics service (see "
-                             "python -m dashboard.api.metrics_api); by default the "
-                             "service runs inside this program")
-    parser.add_argument("--metrics-port", type=int, metavar="PORT",
-                        help=f"port of the service that runs inside this program (default "
-                             f"{metrics_api.DEFAULT_PORT} with --lan, a free one otherwise)")
-    parser.add_argument("--lan", action="store_true",
-                        help="when the service runs inside this program, let phones and "
-                             "tablets reach it on the local network (phones pair with a code)")
+    parser.add_argument("--metrics-url", metavar="URL", default=metrics_client.DEFAULT_URL,
+                        help="the API the figures come from (default: "
+                             f"{metrics_client.DEFAULT_URL}; the API is a separate service, see "
+                             "python -m dashboard.api.metrics_api)")
     args = parser.parse_args()
     # The system is detected once, here at start-up: every part that differs between
     # systems (the sensors, the audio, the notice, the shortcuts) is then chosen by it.
@@ -582,11 +559,11 @@ def main() -> None:
     # error would vanish and the dashboard would just not appear. With --log, both
     # go to a file, line-buffered so that a crash is not lost in a buffer.
     if args.log:
-        log = Path(args.log)
+        log_path = Path(args.log)
         # A log more than a week old is removed first, so that the file does not grow for ever.
-        logfile.prune(log)
-        log.parent.mkdir(parents=True, exist_ok=True)
-        sys.stdout = sys.stderr = open(log, "a", encoding="utf-8", buffering=1)
+        logfile.prune(log_path)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        sys.stdout = sys.stderr = open(log_path, "a", encoding="utf-8", buffering=1)
         print(f"{datetime.now():%Y-%m-%d %H:%M:%S} dashboard starting")
 
     # The file that is watched for changes: the one config.load reads. Its checksum is
@@ -601,10 +578,9 @@ def main() -> None:
     settings = config.load(watched if watched.exists() else args.config)
     if not 1 <= args.page <= len(settings.pages):
         raise SystemExit(f"--page must be between 1 and {len(settings.pages)}")
-    # Before the widgets exist: they ask the service for their figures from the start.
-    # The embedded server needs no reference kept: its thread holds it while it runs.
-    embedded = start_metrics(args.metrics_url, lan=args.lan, settings_path=args.config,
-                             port=args.metrics_port)
+    # Before the widgets exist: they ask the API for their figures from the start. The API
+    # runs as its own service; until it answers, the widgets show their waiting state.
+    metrics_client.configure(args.metrics_url, report=log)
     dashboard = build_dashboard(settings, args.page - 1)
     if args.preview:
         # No screen needed: draw once and save. Wait first, because rates (CPU,
@@ -621,8 +597,6 @@ def main() -> None:
     # A pairing code goes to the notice window (in blue), or to the log without one (--no-popup).
     show = pairing_show(popup)
     hide = popup.hide if popup is not None else (lambda: None)
-    if embedded is not None:
-        pairing_notice.watch(embedded.api.pairing, show, hide)
 
     # The reloader is kept by the dashboard: run() checks the file between two refreshes.
     dashboard.reloader = ConfigReloader(watch, dashboard, listener, popup=popup)
