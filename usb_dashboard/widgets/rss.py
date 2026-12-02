@@ -8,11 +8,11 @@ headlines received, so the screen never waits for the network.
 from __future__ import annotations
 
 from usb_dashboard.api import metrics_client
-from usb_dashboard.utils.drawing import card, fit, get_font
+from usb_dashboard.drawing import card, fit, get_font
 # The parsing lives in feeds.py (shared with the metrics API); the names are
 # imported here too, so that this module keeps its public names.
 from usb_dashboard.api.feeds import ATOM, TAGS, clean, parse_feed, title_of  # noqa: F401
-from usb_dashboard.utils.layout import headline_metrics
+from usb_dashboard.layout import headline_metrics
 from usb_dashboard.palette import MUTED, TEXT
 
 from .base import Widget

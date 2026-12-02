@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { readTimeZone, TIMEZONE_KEY } from "../timezone.js";
+import { readTimeZone, TIMEZONE_KEY } from "../lib/timezone.js";
 
 // The chosen zone, updated at once when it is changed in Settings: the change is announced by
 // a window event, since the clock and the Settings view are separate components.

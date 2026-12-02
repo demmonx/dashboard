@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from usb_dashboard.api import metrics_client
 from usb_dashboard.palette import TEXT
-from usb_dashboard.utils.drawing import bar, card, fmt, maybe, rows
+from usb_dashboard.drawing import bar, card, fmt, maybe, rows
 
 from .base import Widget
 

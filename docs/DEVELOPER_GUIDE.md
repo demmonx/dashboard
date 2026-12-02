@@ -27,7 +27,7 @@ copy, and `tools/check_rules.py` enforces most of them before each commit.
    hand. Run `python tools/generate_uml.py` after changing classes or imports, and commit
    the result with the code.
 5. **One colour and one size for each action button.** Every action button of the web
-   interface uses the classes of `web/src/actions.css`: edit is yellow (`action action-edit`),
+   interface uses the classes of `web/src/styles/actions.css`: edit is yellow (`action action-edit`),
    remove is red (`action action-remove`), add is green (`action action-add`), cancel is
    yellow (`action-cancel`), apply is orange (`action-apply`). An icon-only action button is
    30 by 30 pixels. Do not write colours or sizes for an action button in another
@@ -44,7 +44,7 @@ Further principles that the code follows:
   `tests/test_popup_functional.py`, which opens the real notice window; it is skipped unless
   `USB_DASHBOARD_GUI_TESTS=1` is set.
 - **Pure logic in the web interface.** The document operations (adding a widget, moving a
-  page, validating a layout) are pure functions in `web/src/*.js`, tested with vitest. The
+  page, validating a layout) are pure functions in `web/src/lib/*.js`, tested with vitest. The
   React components only draw them.
 - **The configuration is validated on both sides.** The server checks every saved document
   (`web_settings.py`, `config.py`), and the web interface checks what it can before sending it.
@@ -133,18 +133,12 @@ The README has the full list of modules. The main ones:
 
 | Path | What it is |
 |---|---|
-| `usb_dashboard/daemon.py` | the program that drives the USB screen and the notices |
-| `usb_dashboard/api/metrics.py` | the collector: samples the readers, keeps the history, reports problems |
-| `usb_dashboard/api/metrics_api.py` | the REST API and the static interface |
-| `usb_dashboard/catalog.py` | the kinds of widgets, their sizes and options (pure data) |
-| `usb_dashboard/config.py` | reads and validates the configuration file |
-| `usb_dashboard/api/web_settings.py` | validates the documents the web interface saves |
-| `usb_dashboard/widgets/` | one module per kind of widget |
-| `usb_dashboard/sensors*.py` | the hardware readers (Windows, Linux, and the dispatcher) |
-| `usb_dashboard/utils/platform_support.py` | chooses the module of each system at start-up |
-| `usb_dashboard/sensors/diagnosis.py` | the messages shown when a source gives no reading |
-| `web/src/` | the React interface (`App.jsx`, `components/`, the pure logic in `*.js`) |
-| `web/tests/` | the vitest tests of the interface |
+| `usb_dashboard/` | the USB screen part: the daemon, the screen, the widgets, the pages, the configuration |
+| `usb_dashboard/api/` | the web API: the routes, the collector, the client, the pairing, the internet data, `web_ui/` |
+| `usb_dashboard/sensors/` | the hardware readers (dispatcher, Windows, Linux) and the readings of the monitoring programs |
+| `usb_dashboard/utils/` | shared helpers that depend on nothing else in the project |
+| `web/src/` | the React interface: `App.jsx`, `components/` by screen, `lib/` (pure logic), `hooks/`, `styles/` |
+| `web/tests/` | the vitest tests: `lib/` and `components/` |
 | `tests/` | the unittest tests of the Python code, one `test_<module>.py` per module |
 | `tools/` | `check_rules.py`, `generate_uml.py`, `usb_dashboard.ps1` |
 
@@ -213,12 +207,12 @@ A display of the web dashboard is a different thing from a USB widget: it has a 
 1. **The server.** Add the kind to `KIND_NAMES` in `usb_dashboard/api/web_settings.py`, and a branch
    in `_check_display` that checks its options and keeps only the valid ones. Test it in
    `tests/test_web_settings.py`.
-2. **The interface data.** Add it to `KINDS` and `KIND_LABELS` in `web/src/displays.js`, and
-   to the editable kinds in `web/src/displayFields.js` if it has options (`OTHER_EDITABLE`, or
+2. **The interface data.** Add it to `KINDS` and `KIND_LABELS` in `web/src/lib/displays.js`, and
+   to the editable kinds in `web/src/lib/displayFields.js` if it has options (`OTHER_EDITABLE`, or
    `FLAG_OPTIONS` for the on/off options).
-3. **The card.** Draw it in a component under `web/src/components/` and add a branch in
-   `renderDisplay` in `web/src/components/Dashboard.jsx`.
-4. **The default size.** Add its size to `defaultSize` in `web/src/layouts.js`.
+3. **The card.** Draw it in a component under `web/src/components/` (the folder of its screen) and add a branch in
+   `renderDisplay` in `web/src/components/dashboard/Dashboard.jsx`.
+4. **The default size.** Add its size to `defaultSize` in `web/src/lib/layouts.js`.
 5. **The tests.** Pure functions get vitest cases in `web/tests/`; the server side gets
    unittest cases.
 
@@ -301,7 +295,7 @@ the fake sources the API tests already use.
   counted code; the readers and the popup are excluded by `.coveragerc`, and their logic
   belongs in a counted module.
 - **Web**: vitest, in `web/tests/`. Pure functions are tested directly. Components are tested
-  by rendering them to static markup (see `web/tests/usbScreen.test.js`).
+  by rendering them to static markup (see `web/tests/components/usbScreen.test.js`).
 
 A bug fix starts with a test that fails without the fix. Confirm that it fails before you
 change the code.

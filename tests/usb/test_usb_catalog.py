@@ -11,7 +11,7 @@ import unittest
 from usb_dashboard import catalog
 from usb_dashboard import config
 from usb_dashboard.utils import hotkeys
-from usb_dashboard.utils import layout
+from usb_dashboard import layout
 from usb_dashboard import usb_catalog
 
 

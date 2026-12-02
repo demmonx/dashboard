@@ -8,7 +8,7 @@ This widget asks the service for them and only draws what it gets.
 from __future__ import annotations
 
 from usb_dashboard.api import metrics_client
-from usb_dashboard.utils.drawing import card, format_rate, get_font, maybe
+from usb_dashboard.drawing import card, format_rate, get_font, maybe
 from usb_dashboard.palette import ACCENT, LINE, MUTED
 
 from .base import Widget

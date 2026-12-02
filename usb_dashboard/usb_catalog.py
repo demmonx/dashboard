@@ -7,14 +7,15 @@ comes from the module that owns it, so the browser and the daemon never disagree
 about the screen size, the widget kinds, the options or the shortcuts.
 
 The shape of the dictionary is documented in describe(); the browser side reads it in
-web/src/usbScreen.js. It is a pure module: importing it draws nothing and opens no file
+web/src/lib/usbScreen.js. It is a pure module: importing it draws nothing and opens no file
 beyond the Python modules it reads from.
 """
 
 from __future__ import annotations
 
 from usb_dashboard import catalog, config
-from usb_dashboard.utils import hotkeys, layout
+from usb_dashboard.utils import hotkeys
+from usb_dashboard import layout
 
 # What the browser editor calls each colour of the palette. The keys are the names used
 # in the configuration file (config.DEFAULT_COLORS), which must not change. The labels

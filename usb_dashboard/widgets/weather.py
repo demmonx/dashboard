@@ -8,7 +8,7 @@ on the screen.
 from __future__ import annotations
 
 from usb_dashboard.api import metrics_client
-from usb_dashboard.utils.drawing import fit, fmt, get_font, maybe
+from usb_dashboard.drawing import fit, fmt, get_font, maybe
 from usb_dashboard.palette import ACCENT, CYAN, MUTED, TEXT
 
 from .base import Widget

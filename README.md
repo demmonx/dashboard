@@ -285,42 +285,52 @@ Restart the daemon afterwards.
 
 ```
 config.json             the configuration (widgets, colours)
-usb_dashboard/          the application (run it with python -m usb_dashboard.<module>)
+usb_dashboard/          the USB screen part: run it with python -m usb_dashboard.daemon
     daemon.py           entry point: refresh loop, reconnection (--wait)
     usb_screen.py       screen interface (serial protocol, image sending)
-    widgets/            what is shown: one module per kind of widget (they ask the API)
-    catalog.py          the kinds of widgets, their sizes and options
-    config.py           reads, validates and writes config.json (migrates config.xml)
+    drawing.py          drawing helpers for the widgets (fonts, cards, bars, number formats)
     layout.py           rectangles, overlap checks, pushing, free room
-    autostart.py        start-up task on Windows: install, status, uninstall
-    autostart_linux.py  start-up entry on Linux (XDG autostart)
-    platform_support.py which module of each part is used on this system
+    widgets/            what is shown: one module per kind of widget (they ask the API)
+    catalog.py          the kinds of USB widgets, their sizes and options
+    usb_catalog.py      the same, as data for the browser editor of the USB screen
+    config.py           reads, validates and writes config.json (migrates config.xml)
+    palette.py          colours
     pages.py            the current page, changeable from any thread
-    hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
+    reload.py           notices an edit of config.json and applies it
+    connection_alert.py when to warn that the screen was lost (shown until it is back)
     hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
     hotkey_listener_linux.py global shortcuts on X11 (python-xlib)
-    connection_alert.py when to warn that the screen was lost (shown until it is back)
     popup.py            the notice window in the top-right corner of the desktop (Windows API)
-    popup_linux.py     the notice through the desktop's notifications (notify-send)
-    metrics.py          the collector: samples every figure, computes the rates and the rankings
-    metrics_api.py      the REST API of the figures (python -m usb_dashboard.api.metrics_api)
-    metrics_client.py   what the widgets use to read the API (short timeout and cache)
-    sources.py          the internet data of the API (feeds, weather, forecasts), cached
-    feeds.py            RSS and Atom reading, with the checks shared by the API and the widget
-    auth.py             pairing codes and sessions (api_sessions.json)
-    pairing_notice.py  the notice that shows a pairing code on the computer
-    web_settings.py     the browser's part of the configuration, checked for the file and the API
-    web_files.py        the files of the browser interface, never outside their folder
+    popup_linux.py      the notice through the desktop's notifications (notify-send)
+    autostart.py        start-up task on Windows: install, status, uninstall
+    autostart_linux.py  start-up entry on Linux (XDG autostart)
+api/                    the web API: run it with python -m usb_dashboard.api.metrics_api
+    metrics_api.py      the REST API: routes, pairing, settings
+    metrics.py          the collector: samples every figure, computes rates and rankings
     history.py          recorded values for the graphs, and the rate arithmetic
-    sensors.py          the readers of the running system (dispatcher)
-    sensors_windows.py Windows readers (performance counters, NVML, Afterburner, RTSS)
-    sensors_linux.py   Linux readers (/proc, lm-sensors, NVML, dmidecode)
-    audio_linux.py     default audio devices on Linux (pactl)
-    drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
-    palette.py          colours
+    metrics_client.py   what the widgets use to read the API (short timeout and cache)
+    sources.py          internet data (feeds, weather, forecasts), cached
+    feeds.py            RSS and Atom reading, shared by the API and the news widget
+    web.py              downloads from the internet, with their precautions
+    auth.py             pairing codes and sessions (api_sessions.json)
+    pairing_notice.py   the notice that shows a pairing code on the computer
+    web_settings.py     the browser's part of the configuration, checked
+    web_files.py        the files of the browser interface, never outside their folder
+    web_ui/             the built browser interface, served by the API (committed)
+sensors/                the hardware
+    dispatcher.py       the readers of the running system (picks Windows or Linux)
+    windows.py          Windows readers (performance counters, NVML, Afterburner, RTSS)
+    linux.py            Linux readers (/proc, lm-sensors, NVML, dmidecode)
+    audio_linux.py      default audio devices on Linux (pactl)
+    readings.py         finding a figure among the readings of a monitoring program
+    diagnosis.py        the message for each source that gives nothing
+utils/                  shared helpers that depend on nothing else in the project
+    logfile.py          trims the log file at start
+    hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
+    platform_support.py which module of each part is used on this system
 web/                    the browser interface's sources (React, Vite): npm test, npm run build
-usb_dashboard/api/web_ui/   the built interface, served by the API (committed)
-tests/                  unit tests (python -m unittest discover -s tests -t .)
+tests/                  unit tests, in groups that mirror the packages: usb/, api/, sensors/,
+                        utils/, tools/ (python -m unittest discover -s tests -t .)
                         (test_popup_functional.py opens the real notice window: it runs
                         only with USB_DASHBOARD_GUI_TESTS=1, on a Windows desktop)
 tools/                  rule checks, UML generator, usb_dashboard.ps1 (control the start-up daemon)
