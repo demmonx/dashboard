@@ -11,7 +11,7 @@ package must be imported after config.load() has run: see daemon.main().
 
 from __future__ import annotations
 
-from dashboard.config import WidgetConfig
+from dashboard.usb.config import WidgetConfig
 
 from .audio import Audio
 from .base import Widget

@@ -13,9 +13,9 @@ beyond the Python modules it reads from.
 
 from __future__ import annotations
 
-from dashboard import catalog, config
+from dashboard.usb import catalog, config
 from dashboard.utils import hotkeys
-from dashboard import layout
+from dashboard.usb import layout
 
 # What the browser editor calls each colour of the palette. The keys are the names used
 # in the configuration file (config.DEFAULT_COLORS), which must not change. The labels

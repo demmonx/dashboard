@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 from dashboard.api import metrics_client
-from dashboard.drawing import arrow, card, format_rate, get_font, maybe
-from dashboard.palette import CYAN, SUCCESS, TEXT
+from dashboard.usb.drawing import arrow, card, format_rate, get_font, maybe
+from dashboard.usb.palette import CYAN, SUCCESS, TEXT
 
 from .base import Widget
 

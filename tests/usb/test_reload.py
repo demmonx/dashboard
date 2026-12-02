@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dashboard import reload
+from dashboard.usb import reload
 
 
 class FakeClock:
@@ -204,7 +204,7 @@ class ConfigNoticeTest(unittest.TestCase):
     """An invalid configuration file is shown in the red notice until a valid one is loaded."""
 
     def setUp(self):
-        from dashboard import daemon
+        from dashboard.usb import daemon
         self.daemon = daemon
         self.clock = FakeClock()
         directory = tempfile.TemporaryDirectory()

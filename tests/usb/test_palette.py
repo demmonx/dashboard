@@ -4,7 +4,7 @@ import sys
 import types
 import unittest
 
-from dashboard import palette
+from dashboard.usb import palette
 
 # The palette's names and their configuration keys, as apply() expects them.
 NAMES = {"bg": "BG", "card": "CARD", "line": "LINE", "text": "TEXT", "muted": "MUTED",
@@ -47,7 +47,7 @@ class PaletteTest(unittest.TestCase):
         self.assertEqual(palette.TEXT, self.original["text"])
 
     def test_a_module_that_imported_the_colour_gets_the_new_one(self):
-        """A module with `from dashboard.palette import ACCENT` is rebound to the new value."""
+        """A module with `from dashboard.usb.palette import ACCENT` is rebound to the new value."""
         old = self.original["accent"]
         widget = self.fake_module("dashboard.fake_widget", ACCENT=old, LABEL="x")
         palette.apply(self.new_palette(accent="#abcdef"))

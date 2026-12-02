@@ -4,7 +4,7 @@ import unittest
 from unittest import mock
 
 from dashboard.sensors import readings
-from dashboard.widgets import cpu
+from dashboard.usb.widgets import cpu
 
 from tests.usb.test_widgets import options, paint
 

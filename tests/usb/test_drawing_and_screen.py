@@ -5,8 +5,8 @@ from unittest import mock
 
 from PIL import Image, ImageDraw
 
-from dashboard import drawing
-from dashboard import usb_screen
+from dashboard.usb import drawing
+from dashboard.usb import usb_screen
 class FormatTest(unittest.TestCase):
     """Number and rate formats."""
 

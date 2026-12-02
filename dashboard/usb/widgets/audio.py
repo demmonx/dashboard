@@ -10,8 +10,8 @@ from __future__ import annotations
 import threading
 
 from dashboard.api import metrics_client
-from dashboard.palette import CYAN, ERROR, MUTED, TEXT
-from dashboard.drawing import bar, card, fit, get_font, maybe
+from dashboard.usb.palette import CYAN, ERROR, MUTED, TEXT
+from dashboard.usb.drawing import bar, card, fit, get_font, maybe
 
 from .base import Widget
 

@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     The daemon is started at logon by the "USB Dashboard" scheduled task (registered
-    with `python -m dashboard.autostart install`). This script starts, stops and
+    with `python -m dashboard.usb.autostart install`). This script starts, stops and
     restarts it, shows its state and its log, and registers or removes the task. It
     needs no administrator rights: the task belongs to the current user.
 
@@ -55,7 +55,7 @@ param(
 # Stop at the first error instead of carrying on with a half-done job.
 $ErrorActionPreference = 'Stop'
 
-# These two must match dashboard/autostart.py (TASK_NAME and default_log_path):
+# These two must match dashboard/usb/autostart.py (TASK_NAME and default_log_path):
 # the script controls the task that module registers and reads the log it writes.
 $TaskName = 'USB Dashboard'
 $LogFile = Join-Path $env:LOCALAPPDATA 'dashboard\daemon.log'
@@ -182,7 +182,7 @@ function Invoke-Autostart {
     param([string]$Command, [string[]]$Extra = @())
     Push-Location $ProjectRoot
     try {
-        & $Python -m dashboard.autostart $Command @Extra
+        & $Python -m dashboard.usb.autostart $Command @Extra
         if ($LASTEXITCODE -ne 0) { throw "autostart $Command failed (exit code $LASTEXITCODE)." }
     } finally {
         Pop-Location

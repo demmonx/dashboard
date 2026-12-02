@@ -8,12 +8,12 @@ headlines received, so the screen never waits for the network.
 from __future__ import annotations
 
 from dashboard.api import metrics_client
-from dashboard.drawing import card, fit, get_font
+from dashboard.usb.drawing import card, fit, get_font
 # The parsing lives in feeds.py (shared with the metrics API); the names are
 # imported here too, so that this module keeps its public names.
 from dashboard.api.feeds import ATOM, TAGS, clean, parse_feed, title_of  # noqa: F401
-from dashboard.layout import headline_metrics
-from dashboard.palette import MUTED, TEXT
+from dashboard.usb.layout import headline_metrics
+from dashboard.usb.palette import MUTED, TEXT
 
 from .base import Widget
 

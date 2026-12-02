@@ -14,7 +14,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from dashboard import autostart
+from dashboard.usb import autostart
 
 SCRIPT = Path(__file__).resolve().parent.parent.parent / "tools" / "dashboard.ps1"
 ACTIONS = ("status", "start", "stop", "restart", "logs", "install", "uninstall", "help")

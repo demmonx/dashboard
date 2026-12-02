@@ -3,7 +3,7 @@
 import threading
 import unittest
 
-from dashboard.pages import PageSwitcher
+from dashboard.usb.pages import PageSwitcher
 
 
 class SwitcherTest(unittest.TestCase):

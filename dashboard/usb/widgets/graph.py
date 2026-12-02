@@ -8,8 +8,8 @@ This widget asks the service for them and only draws what it gets.
 from __future__ import annotations
 
 from dashboard.api import metrics_client
-from dashboard.drawing import card, format_rate, get_font, maybe
-from dashboard.palette import ACCENT, LINE, MUTED
+from dashboard.usb.drawing import card, format_rate, get_font, maybe
+from dashboard.usb.palette import ACCENT, LINE, MUTED
 
 from .base import Widget
 

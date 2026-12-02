@@ -43,7 +43,7 @@ class DefaultReadersTest(unittest.TestCase):
     def test_the_audio_reader_returns_the_widgets_devices(self):
         """Calling the audio reader gives what audio_devices() returns, unchanged."""
         found = [("OUTPUT", "Speakers", 20.0, False), ("INPUT", "No device", None, False)]
-        with mock.patch("dashboard.widgets.audio.audio_devices", return_value=found) as devices:
+        with mock.patch("dashboard.usb.widgets.audio.audio_devices", return_value=found) as devices:
             self.assertEqual(self.build().audio(), found)
         devices.assert_called_once_with()
 

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from PIL import ImageDraw, ImageFont
 
-from dashboard.palette import ACCENT, CARD, ERROR, LINE, MUTED, TEXT, WARNING
+from dashboard.usb.palette import ACCENT, CARD, ERROR, LINE, MUTED, TEXT, WARNING
 
 
 def get_font(size: int, style: str = "SemiBold Condensed") -> ImageFont.ImageFont:

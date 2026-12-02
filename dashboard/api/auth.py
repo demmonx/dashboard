@@ -24,7 +24,7 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-SESSIONS_PATH = Path(__file__).resolve().parent.parent / "api_sessions.json"
+SESSIONS_PATH = Path(__file__).resolve().parent.parent.parent / "api_sessions.json"
 REQUEST_SECONDS = 120  # a pairing code waits for two minutes
 SESSION_SECONDS = 30 * 24 * 3600  # a session lasts thirty days
 MAX_WRONG_TRIES = 5  # after this many wrong codes, the request is cancelled

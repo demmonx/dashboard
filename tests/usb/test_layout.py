@@ -2,9 +2,9 @@
 
 import unittest
 
-from dashboard import catalog
-from dashboard import layout
-from dashboard.layout import Box
+from dashboard.usb import catalog
+from dashboard.usb import layout
+from dashboard.usb.layout import Box
 
 
 class BoxTest(unittest.TestCase):

@@ -8,11 +8,11 @@ import json
 import re
 import unittest
 
-from dashboard import catalog
-from dashboard import config
+from dashboard.usb import catalog
+from dashboard.usb import config
 from dashboard.utils import hotkeys
-from dashboard import layout
-from dashboard import usb_catalog
+from dashboard.usb import layout
+from dashboard.usb import usb_catalog
 
 
 class DescribeTest(unittest.TestCase):

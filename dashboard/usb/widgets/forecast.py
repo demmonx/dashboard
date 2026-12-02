@@ -10,8 +10,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from dashboard.api import metrics_client
-from dashboard.drawing import fmt, get_font
-from dashboard.palette import CYAN, LINE, MUTED, TEXT
+from dashboard.usb.drawing import fmt, get_font
+from dashboard.usb.palette import CYAN, LINE, MUTED, TEXT
 
 from .base import Widget
 
