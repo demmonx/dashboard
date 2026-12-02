@@ -21,6 +21,9 @@ class Service:
     log_name: str  # the file in the local data folder (dashboard/<log_name>)
     entry: str  # the Linux autostart file's name
     arguments: tuple[str, ...] = ()  # always given to the program, before the user's own
+    # Seconds after logon before the task starts (an ISO 8601 duration, as Task Scheduler wants):
+    # the API starts first, the USB screen after it, since the daemon reads the API.
+    delay: str = "PT15S"
 
 
 USB = Service(
@@ -31,6 +34,7 @@ USB = Service(
     entry="dashboard-usb.desktop",
     # --wait: the screen may be absent at logon, or unplugged later; keep retrying.
     arguments=("--wait",),
+    delay="PT25S",
 )
 
 API = Service(
@@ -39,4 +43,7 @@ API = Service(
     module="dashboard.api.metrics_api",
     log_name="api.log",
     entry="dashboard-api.desktop",
+    # Listens on the local network, so that phones and tablets can pair (see the README).
+    arguments=("--lan",),
+    delay="PT10S",
 )

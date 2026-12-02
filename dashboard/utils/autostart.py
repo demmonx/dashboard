@@ -27,9 +27,6 @@ from dashboard.utils.service import USB, Service
 # dashboard/utils/). Each task starts there, so that `python -m ...` finds the package and
 # config.json.
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
-# Seconds to wait after logon before starting: the USB screen, the audio service and the
-# monitoring programs (MSI Afterburner) are not always ready at the very first second.
-LOGON_DELAY = "PT15S"
 # The USB screen's task name, kept for the existing callers and their tests.
 TASK_NAME = USB.task
 
@@ -78,7 +75,7 @@ def current_user() -> str:
 
 
 def build_task_xml(python: Path, arguments: str, working_dir: Path, user: str,
-                   description: str = USB.description) -> str:
+                   description: str = USB.description, delay: str = USB.delay) -> str:
     """The Task Scheduler definition of a start-up task, as an XML document.
 
     Everything that comes from the machine (paths, user name) is escaped, since a path with an
@@ -96,7 +93,7 @@ def build_task_xml(python: Path, arguments: str, working_dir: Path, user: str,
     <LogonTrigger>
       <Enabled>true</Enabled>
       <UserId>{escape(user)}</UserId>
-      <Delay>{LOGON_DELAY}</Delay>
+      <Delay>{delay}</Delay>
     </LogonTrigger>
   </Triggers>
   <Principals>
@@ -149,7 +146,7 @@ def install(extra: list[str] | None = None, service: Service = USB) -> Path:
     # but does not create missing folders for the task's sake.
     log.parent.mkdir(parents=True, exist_ok=True)
     xml = build_task_xml(windowless_python(), daemon_arguments(extra or [], log, service),
-                         PROJECT_DIR, current_user(), service.description)
+                         PROJECT_DIR, current_user(), service.description, service.delay)
     # schtasks only reads the definition from a file, and wants UTF-16 (the encoding the document
     # declares).
     with tempfile.NamedTemporaryFile("w", suffix=".xml", encoding="utf-16", delete=False) as file:

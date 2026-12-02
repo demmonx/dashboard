@@ -43,7 +43,7 @@ class TaskXmlTest(unittest.TestCase):
         root = self.build()
         trigger = root.find("t:Triggers/t:LogonTrigger", NAMESPACE)
         self.assertEqual(trigger.findtext("t:UserId", namespaces=NAMESPACE), "PC\\me")
-        self.assertEqual(trigger.findtext("t:Delay", namespaces=NAMESPACE), autostart.LOGON_DELAY)
+        self.assertEqual(trigger.findtext("t:Delay", namespaces=NAMESPACE), USB.delay)
 
     def test_it_runs_without_elevated_rights(self):
         """No administrator rights are asked for, and it needs the user's desktop."""

@@ -18,10 +18,13 @@ class ServicesTest(unittest.TestCase):
 
     def test_the_api_runs_the_metrics_api_without_wait(self):
         """The API has no screen to wait for: its arguments are its own."""
-        arguments = autostart.daemon_arguments(["--lan"], Path("C:/logs/api.log"), API)
-        self.assertTrue(arguments.startswith("-m dashboard.api.metrics_api --log"))
+        arguments = autostart.daemon_arguments([], Path("C:/logs/api.log"), API)
+        self.assertTrue(arguments.startswith("-m dashboard.api.metrics_api --lan --log"))
         self.assertNotIn("--wait", arguments)
-        self.assertTrue(arguments.endswith("--lan"))
+
+    def test_the_api_starts_before_the_usb_screen(self):
+        """The USB screen reads the API, so its task waits longer after logon."""
+        self.assertLess(int(API.delay[2:-1]), int(USB.delay[2:-1]))
 
     def test_each_service_logs_to_its_own_file(self):
         """The two logs never share a file: one program can be read without the other."""

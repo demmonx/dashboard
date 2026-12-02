@@ -396,6 +396,16 @@ administrator rights. Options given after `install` are passed to the daemon, fo
 .\tools\dashboard.ps1 editor
 ```
 
+`-Service api` picks the web API instead of the USB screen, for any action.
+
+On Linux, `tools/dashboard.sh` does the same (`-s api` for the API):
+
+```bash
+tools/dashboard.sh status
+tools/dashboard.sh -s api restart
+tools/dashboard.sh logs -n 50 -f
+```
+
 Only one program can use the USB screen. Stop a daemon started by hand before the start-up
 task starts.
 

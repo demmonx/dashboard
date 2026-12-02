@@ -216,6 +216,7 @@ and `%LOCALAPPDATA%\dashboard\api.log` (the API). Run `install` again after movi
     .\tools\dashboard.ps1 editor              # open the graphical editor
     .\tools\dashboard.ps1 editor -Config my.xml   # ... on a given configuration file
     .\tools\dashboard.ps1 help
+    .\tools\dashboard.ps1 -Service api status   # the API instead of the USB screen (any action)
 
 Only one program can use the screen and the shortcuts: stop a daemon started by hand
 before the task starts, and close UsbMonitor (35inchENG), which may also start with

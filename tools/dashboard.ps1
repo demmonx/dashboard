@@ -1,17 +1,18 @@
 <#
 .SYNOPSIS
-    Control the dashboard daemon that runs as a Windows scheduled task.
+    Control a dashboard service that runs as a Windows scheduled task.
 
 .DESCRIPTION
-    The daemon is started at logon by the "USB Dashboard" scheduled task (registered
-    with `python -m dashboard.usb.autostart install`). This script starts, stops and
-    restarts it, shows its state and its log, and registers or removes the task. It
-    needs no administrator rights: the task belongs to the current user.
+    Two services start at logon, each with its own scheduled task: the USB screen daemon
+    ("USB Dashboard", the default) and the web API ("Dashboard API"). This script starts,
+    stops and restarts one of them, shows its state and its log, and registers or removes its
+    task. It needs no administrator rights: the task belongs to the current user.
 
     Run it from anywhere:
 
         .\tools\dashboard.ps1 status
         .\tools\dashboard.ps1 restart
+        .\tools\dashboard.ps1 -Service api status
         .\tools\dashboard.ps1 logs -Follow
 
 .PARAMETER Action
@@ -21,9 +22,12 @@
     restart    Stop, then start: what to do after changing the configuration.
     logs       Show the end of the log. -Lines sets how many, -Follow keeps watching.
     install    Register the scheduled task (it then starts at each logon). Extra
-               arguments for the daemon can follow, for example: install --brightness 80
-    uninstall  Remove the scheduled task. A running daemon is not stopped.
+               arguments for the program can follow, for example: install --brightness 80
+    uninstall  Remove the scheduled task. A running program is not stopped.
     help       Show this text.
+
+.PARAMETER Service
+    usb (default): the USB screen daemon. api: the web API.
 
 .PARAMETER Lines
     How many log lines to show (default 20).
@@ -40,6 +44,9 @@ param(
     [ValidateSet('status', 'start', 'stop', 'restart', 'logs', 'install', 'uninstall', 'help')]
     [string]$Action = 'status',
 
+    [ValidateSet('usb', 'api')]
+    [string]$Service = 'usb',
+
     [int]$Lines = 20,
 
     [switch]$Follow,
@@ -55,10 +62,16 @@ param(
 # Stop at the first error instead of carrying on with a half-done job.
 $ErrorActionPreference = 'Stop'
 
-# These two must match dashboard/utils/service.py (USB.task) and dashboard/utils/autostart.py (default_log_path):
-# the script controls the task that module registers and reads the log it writes.
-$TaskName = 'USB Dashboard'
-$LogFile = Join-Path $env:LOCALAPPDATA 'dashboard\daemon.log'
+# The two services, as dashboard/utils/service.py names them: the scheduled task each one
+# registers, the module it runs, its log file (in %LOCALAPPDATA%\dashboard), and the text that
+# recognises its process. -Service picks one.
+$Services = @{
+    usb = @{ Task = 'USB Dashboard'; Module = 'dashboard.usb.autostart'; Log = 'daemon.log'; Pattern = 'dashboard\.usb\.daemon' }
+    api = @{ Task = 'Dashboard API'; Module = 'dashboard.api.autostart'; Log = 'api.log'; Pattern = 'dashboard\.api\.metrics_api' }
+}
+$Current = $Services[$Service]
+$TaskName = $Current.Task
+$LogFile = Join-Path $env:LOCALAPPDATA ('dashboard\' + $Current.Log)
 # The project folder: tools\ is one level below it.
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 
@@ -77,7 +90,7 @@ function Get-DaemonProcess {
     # and pythonw are searched: the task uses pythonw (no window), a hand-made run uses
     # python.
     Get-CimInstance Win32_Process -Filter "Name = 'python.exe' OR Name = 'pythonw.exe'" |
-        Where-Object { $_.CommandLine -match 'dashboard\.daemon' }
+        Where-Object { $_.CommandLine -match $Current.Pattern }
 }
 
 function Wait-Until {
@@ -182,7 +195,7 @@ function Invoke-Autostart {
     param([string]$Command, [string[]]$Extra = @())
     Push-Location $ProjectRoot
     try {
-        & $Python -m dashboard.usb.autostart $Command @Extra
+        & $Python -m $Current.Module $Command @Extra
         if ($LASTEXITCODE -ne 0) { throw "autostart $Command failed (exit code $LASTEXITCODE)." }
     } finally {
         Pop-Location
