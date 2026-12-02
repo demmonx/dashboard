@@ -345,3 +345,7 @@ and are checked by one command:
     git config core.hooksPath .githooks         # run both before every commit
 
 Close UsbMonitor (35inchENG) first: only one program can open the port.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
