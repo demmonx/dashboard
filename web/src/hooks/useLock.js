@@ -2,7 +2,7 @@ import { useState } from "react";
 
 // Whether the layout of this device is locked. It is a per-device convenience, kept in the
 // browser: a locked layout cannot be moved by accident. Locked by default.
-export const LOCK_KEY = "usb-dashboard.locked";
+export const LOCK_KEY = "dashboard.locked";
 
 // Reads the lock from a storage (localStorage in the page). Anything but an explicit
 // "false" means locked, and a storage that throws (private windows) means locked.

@@ -23,11 +23,11 @@ screen, the editor's labels and messages, command-line help, error messages).
   (`python -m coverage run -m unittest discover -s tests -t .`, then
   `python -m coverage report`). Never lower the threshold to make a change pass.
 - Not counted (see `.coveragerc`): the tests themselves and the Windows hardware readers
-  (`usb_dashboard/sensors.py`, `usb_dashboard/hotkey_listener.py`) and the
-  desktop notice window (`usb_dashboard/popup.py`). Keep their
+  (`dashboard/sensors/dispatcher.py`, `dashboard/hotkey_listener.py`) and the
+  desktop notice window (`dashboard/popup.py`). Keep their
   logic thin and move anything testable into a module that is counted (as
-  `usb_dashboard/layout.py` does for the editor's geometry, and
-  `usb_dashboard/hotkeys.py` for the shortcut parser).
+  `dashboard/utils/layout.py` does for the editor's geometry, and
+  `dashboard/utils/hotkeys.py` for the shortcut parser).
 - Tests must not need the screen, the network or a GPU: fake them. The one
   exception is `tests/test_popup_functional.py`, which opens the real notice
   window; it is skipped unless `USB_DASHBOARD_GUI_TESTS=1` is set, so the normal
@@ -59,7 +59,7 @@ and `python tools/check_rules.py uml` fails if a diagram is out of date.
 
 ## 5. Buttons: one colour and one size for each action
 
-Every action button of the web interface uses the classes of `web/src/actions.css`. Do not
+Every action button of the web interface uses the classes of `web/src/styles/actions.css`. Do not
 write colours or sizes for an action button in another stylesheet, and do not copy the rule of
 another screen.
 
@@ -89,14 +89,35 @@ separate pass to harmonise the buttons afterwards.
 
 Do not bypass the hook (`--no-verify`) and do not weaken a check; fix the cause.
 
-## Project layout (short)
+## Project layout
 
-No Python file lives at the root: the application is the `usb_dashboard/`
-package (run with `python -m usb_dashboard.daemon` and
-`python -m usb_dashboard.metrics_api`), with `tests/` and `tools/` beside it and the
-configuration in `config.json`. Imports are absolute (`from usb_dashboard.layout
-import Box`). `widgets/` draws each kind of widget, `catalog.py` describes the
-kinds, `config.py` reads and writes `config.json`, `layout.py` does the geometry,
-the browser editor lives in `web/` (its USB screen view), `usb_screen.py` talks to the screen,
-`pages.py`, `hotkeys.py` and `hotkey_listener.py` handle pages and their keyboard
-shortcuts. See `README.md`.
+Python: the package `dashboard/` has four parts, and a new module goes in the part it belongs
+to. No Python file lives at the root of the repository.
+
+- `dashboard/`: the USB screen only. The daemon (`daemon.py`, run with
+  `python -m dashboard.daemon`), the screen, the widgets (`widgets/`), the pages, the palette,
+  the configuration, the notices and the start-up.
+- `dashboard/api/`: the web API (`python -m dashboard.api.metrics_api`), its client, the
+  pairing, the internet data, the checks of the settings, and the built interface (`web_ui/`).
+- `dashboard/sensors/`: the hardware. The dispatcher and the Windows and Linux readers, the
+  readings of the monitoring programs, and the diagnosis of a missing source.
+- `dashboard/utils/`: the shared helpers that depend on nothing else in the project (the log
+  file, the keyboard shortcut parser, the choice of the system's backend).
+
+Dependencies go one way: `utils/` imports nothing from the project; `sensors/` imports `utils/`;
+`api/` and the USB part import the others. One known exception: `sensors/dispatcher.py` imports
+`api/metrics.py` for the `Readers` structure it fills. Do not add another.
+
+Imports are absolute (`from dashboard.utils.hotkeys import parse`).
+
+Tests: `tests/` mirrors the packages, in `tests/usb/`, `tests/api/`, `tests/sensors/`,
+`tests/utils/` and `tests/tools/`. The tests of a module `x.py` are in `test_x.py`, in its group.
+
+Web: `web/src/` has the entry points `main.jsx` and `App.jsx`, and four folders:
+`components/` by screen (`common/` for the shared pieces, `dashboard/`, `usb/`, `settings/`),
+`lib/` for the logic without React (pure functions, no DOM), `hooks/` for the React hooks, and
+`styles/` for the CSS. The tests are in `web/tests/lib/` (for `lib/`) and `web/tests/components/`
+(for the components). The build goes to `dashboard/api/web_ui/`.
+
+Configuration: `config.json` at the root (the local copy, `config.local.json`, is not committed).
+See `README.md`.

@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError } from "./api.js";
-import Clock from "./components/Clock.jsx";
-import Configuration from "./components/Configuration.jsx";
-import Dashboard from "./components/Dashboard.jsx";
-import Pairing from "./components/Pairing.jsx";
-import Settings from "./components/Settings.jsx";
-import UsbScreen from "./components/UsbScreen.jsx";
-import { Notice } from "./components/Card.jsx";
-import { pageTitle } from "./clock.js";
-import { COLOUR_NAMES, paletteVars } from "./theme.js";
+import { api, ApiError } from "./lib/api.js";
+import Clock from "./components/common/Clock.jsx";
+import Configuration from "./components/settings/Configuration.jsx";
+import Dashboard from "./components/dashboard/Dashboard.jsx";
+import Pairing from "./components/settings/Pairing.jsx";
+import Settings from "./components/settings/Settings.jsx";
+import UsbScreen from "./components/usb/UsbScreen.jsx";
+import { Notice } from "./components/common/Card.jsx";
+import { pageTitle } from "./lib/clock.js";
+import { COLOUR_NAMES, paletteVars } from "./lib/theme.js";
 import { usePolling } from "./hooks/usePolling.js";
 import { useLock } from "./hooks/useLock.js";
-import { UI } from "./icons.js";
-import { DEFAULT_REFRESH_SECONDS, refreshOf, removeDisplay, replaceFeedsAndPlaces, trimEmptyLastPage, setRefreshSeconds, webOf, withWeb } from "./settings.js";
-import "./shell.css";
-import "./actions.css";
+import { UI } from "./lib/icons.js";
+import { DEFAULT_REFRESH_SECONDS, refreshOf, removeDisplay, replaceFeedsAndPlaces, trimEmptyLastPage, setRefreshSeconds, webOf, withWeb } from "./lib/settings.js";
+import "./styles/shell.css";
+import "./styles/actions.css";
 
 // The views of the Options menu, each with its icon. The dashboard is the default: its widgets
 // are added and edited on the dashboard itself. "USB screen" edits the pages the physical screen

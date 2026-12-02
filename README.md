@@ -1,11 +1,29 @@
-# usb-dashboard
+# dashboard
 
-PC dashboard for a 3.5" USB screen (Turing Smart Screen, USB ID 1A86:5722).
-Windows, and Linux with an X11 session (see "Linux" below).
+Essentially a dashboard for the computer: it shows its figures (processor, graphics card, memory,
+drives, network, audio), the weather and the news. It runs on Windows, and on Linux with an X11
+session (see "Linux" below).
+
+## The two parts
+
+### The web dashboard
+
+The page served by the API, at `http://127.0.0.1:9000/` (or on the local network with `--lan`),
+on a computer, a tablet or a phone. Its displays sit on a grid that is moved and resized with the
+mouse or a finger, and the layout is saved in the configuration. See
+[docs/USER_GUIDE.md](docs/USER_GUIDE.md), section 2.
+
+### The dashboard on the small screen
+
+The 3.5-inch USB screen (Turing Smart Screen, USB ID 1A86:5722), driven by the daemon: pages of
+widgets, switched with keyboard shortcuts. Its pages are edited in the web dashboard, under
+Options > USB screen.
+
+## Start
 
     pip install -r requirements.txt
-    python -m usb_dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --metrics-url URL, --help
-    python -m usb_dashboard.metrics_api   # optional: the figures over a REST API (see "Metrics API")
+    python -m dashboard.daemon    # --wait, --page 2, --preview out.png, --config x.xml, --metrics-url URL, --help
+    python -m dashboard.api.metrics_api   # optional: the figures over a REST API (see "Metrics API")
 
 For a step-by-step guide to the web dashboard, the USB screen editor and the Python
 programs, see [docs/USER_GUIDE.md](docs/USER_GUIDE.md). To change the code, the principles, the
@@ -41,7 +59,7 @@ Details worth knowing:
 
 - **GPU fan**: read from the NVIDIA driver, with nothing else to install. 0 RPM is
   normal at idle: most cards stop their fans at low load and temperature.
-  `python -m usb_dashboard.sensors` lists every reading the machine offers, to
+  `python -m dashboard.sensors.dispatcher` lists every reading the machine offers, to
   find out why a figure is missing (the CPU temperature needs MSI Afterburner to
   be running, for instance).
 - **History graph**: the figures are recorded all the time by the metrics service
@@ -83,13 +101,13 @@ metrics service, whichever page is shown.
 ## REST API
 
 The figures, the internet data (news, weather, forecasts) and the settings are served
-as JSON by one API (`usb_dashboard/metrics_api.py`). The dashboard and the browser
+as JSON by one API (`dashboard/api/metrics_api.py`). The dashboard and the browser
 interface are both clients of it:
 
 - **By default** the API runs inside the daemon, on a free port of `127.0.0.1`: nothing
   to start beside it, and the start-up task works as before.
-- **Shared**: `python -m usb_dashboard.metrics_api` (port 9000 by default, `--port`, `--host`),
-  then `python -m usb_dashboard.daemon --metrics-url http://127.0.0.1:9000`.
+- **Shared**: `python -m dashboard.api.metrics_api` (port 9000 by default, `--port`, `--host`),
+  then `python -m dashboard.daemon --metrics-url http://127.0.0.1:9000`.
 
 | Endpoint | Answers |
 |---|---|
@@ -138,7 +156,7 @@ and resized with the mouse or the finger, and it is saved in the configuration.
   address) and the places (a city name).
 
 The page is built from `web/` (React, Vite, react-grid-layout, uPlot) into
-`usb_dashboard/web_ui/`, which is committed, so the dashboard needs no Node.js. To change
+`dashboard/api/web_ui/`, which is committed, so the dashboard needs no Node.js. To change
 the interface, install Node.js, then:
 
 ```powershell
@@ -175,30 +193,30 @@ still accepted but does nothing: retrying is now the default.
 
 ## Start with Windows
 
-    python -m usb_dashboard.autostart install      # start the dashboard at each logon
-    python -m usb_dashboard.autostart status       # state, last and next run
-    python -m usb_dashboard.autostart uninstall
+    python -m dashboard.autostart install      # start the dashboard at each logon
+    python -m dashboard.autostart status       # state, last and next run
+    python -m dashboard.autostart uninstall
 
 `install` registers a scheduled task for your account (no administrator rights):
-it runs `pythonw -m usb_dashboard.daemon --wait` from the project folder, without a
+it runs `pythonw -m dashboard.daemon --wait` from the project folder, without a
 console window, 15 seconds after logon, and restarts the daemon if it crashes.
 Extra options go after `install`, for example `install --brightness 80`. With no
-console, messages and errors are written to `%LOCALAPPDATA%\usb-dashboard\daemon.log`
+console, messages and errors are written to `%LOCALAPPDATA%\dashboard\daemon.log`
 (the daemon's `--log` option). Run `install` again after moving the project folder.
 
 To control the daemon once it is installed, use the PowerShell script (no administrator
 rights needed):
 
-    .\tools\usb_dashboard.ps1 status              # task, process, screen state, last log lines
-    .\tools\usb_dashboard.ps1 restart             # after changing the configuration
-    .\tools\usb_dashboard.ps1 stop                # stop it (also a copy started by hand)
-    .\tools\usb_dashboard.ps1 start
-    .\tools\usb_dashboard.ps1 logs -Follow        # watch the log (-Lines 50 for more)
-    .\tools\usb_dashboard.ps1 install             # same as: python -m usb_dashboard.autostart install
-    .\tools\usb_dashboard.ps1 uninstall
-    .\tools\usb_dashboard.ps1 editor              # open the graphical editor
-    .\tools\usb_dashboard.ps1 editor -Config my.xml   # ... on a given configuration file
-    .\tools\usb_dashboard.ps1 help
+    .\tools\dashboard.ps1 status              # task, process, screen state, last log lines
+    .\tools\dashboard.ps1 restart             # after changing the configuration
+    .\tools\dashboard.ps1 stop                # stop it (also a copy started by hand)
+    .\tools\dashboard.ps1 start
+    .\tools\dashboard.ps1 logs -Follow        # watch the log (-Lines 50 for more)
+    .\tools\dashboard.ps1 install             # same as: python -m dashboard.autostart install
+    .\tools\dashboard.ps1 uninstall
+    .\tools\dashboard.ps1 editor              # open the graphical editor
+    .\tools\dashboard.ps1 editor -Config my.xml   # ... on a given configuration file
+    .\tools\dashboard.ps1 help
 
 Only one program can use the screen and the shortcuts: stop a daemon started by hand
 before the task starts, and close UsbMonitor (35inchENG), which may also start with
@@ -212,16 +230,16 @@ Each part that differs between systems has one module per system, chosen at star
 
     pip install -r requirements.txt               # python-xlib is installed on Linux only
     sudo apt install lm-sensors dmidecode libnotify-bin pulseaudio-utils libglib2.0-bin   # gdbus
-    python -m usb_dashboard.daemon                # the same options as on Windows
-    python -m usb_dashboard.autostart install     # start at login (~/.config/autostart)
-    python -m usb_dashboard.autostart uninstall
+    python -m dashboard.daemon                # the same options as on Windows
+    python -m dashboard.autostart install     # start at login (~/.config/autostart)
+    python -m dashboard.autostart uninstall
 
 What works: the CPU name, usage and frequency, the temperatures and fan speeds (lm-sensors),
 the NVIDIA card (the driver's NVML library), the RAM speed (dmidecode, needs root: without
 it the figure shows as unknown), the default audio devices and their volume (pactl), the
 red and blue notices (through the desktop's notification service, so the colour is not
 set: the words tell the two apart), the global shortcuts (X11 grabs), the start at login
-and the log file (`~/.local/state/usb-dashboard/daemon.log`).
+and the log file (`~/.local/state/dashboard/daemon.log`).
 
 What does not: MSI Afterburner and RivaTuner are Windows programs, so there is no frame
 rate and no Afterburner readings. Global shortcuts do not work on Wayland. The notice is
@@ -253,14 +271,14 @@ Files of the previous format (`config.xml`, `config.local.xml`) are still read w
 no JSON file is beside them. Convert them once, then the JSON file takes over and the
 XML is ignored:
 
-    python -m usb_dashboard.config migrate                 # config.local.xml, else config.xml
-    python -m usb_dashboard.config migrate config.xml      # or a named file
+    python -m dashboard.config migrate                 # config.local.xml, else config.xml
+    python -m dashboard.config migrate config.xml      # or a named file
 
 The conversion never overwrites a JSON file, and keeps the XML as a backup.
 
 Everything is in the file: the `pages` (each with its `widgets`, a position and
 `options`), the `hotkeys` and the `colors`. Everything is optional, and a missing file
-gives the default widgets. The format is documented in `usb_dashboard/config.py`.
+gives the default widgets. The format is documented in `dashboard/config.py`.
 
 The USB screen's pages are edited in the browser, on the page's **USB screen** tab
 (see "Web interface"), so the JSON never has to be touched by hand:
@@ -285,51 +303,61 @@ Restart the daemon afterwards.
 
 ```
 config.json             the configuration (widgets, colours)
-usb_dashboard/          the application (run it with python -m usb_dashboard.<module>)
+dashboard/          the USB screen part: run it with python -m dashboard.daemon
     daemon.py           entry point: refresh loop, reconnection (--wait)
     usb_screen.py       screen interface (serial protocol, image sending)
-    widgets/            what is shown: one module per kind of widget (they ask the API)
-    catalog.py          the kinds of widgets, their sizes and options
-    config.py           reads, validates and writes config.json (migrates config.xml)
+    drawing.py          drawing helpers for the widgets (fonts, cards, bars, number formats)
     layout.py           rectangles, overlap checks, pushing, free room
-    autostart.py        start-up task on Windows: install, status, uninstall
-    autostart_linux.py  start-up entry on Linux (XDG autostart)
-    platform_support.py which module of each part is used on this system
+    widgets/            what is shown: one module per kind of widget (they ask the API)
+    catalog.py          the kinds of USB widgets, their sizes and options
+    usb_catalog.py      the same, as data for the browser editor of the USB screen
+    config.py           reads, validates and writes config.json (migrates config.xml)
+    palette.py          colours
     pages.py            the current page, changeable from any thread
-    hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
+    reload.py           notices an edit of config.json and applies it
+    connection_alert.py when to warn that the screen was lost (shown until it is back)
     hotkey_listener.py  global shortcuts on Windows (RegisterHotKey)
     hotkey_listener_linux.py global shortcuts on X11 (python-xlib)
-    connection_alert.py when to warn that the screen was lost (shown until it is back)
     popup.py            the notice window in the top-right corner of the desktop (Windows API)
-    popup_linux.py     the notice through the desktop's notifications (notify-send)
-    metrics.py          the collector: samples every figure, computes the rates and the rankings
-    metrics_api.py      the REST API of the figures (python -m usb_dashboard.metrics_api)
-    metrics_client.py   what the widgets use to read the API (short timeout and cache)
-    sources.py          the internet data of the API (feeds, weather, forecasts), cached
-    feeds.py            RSS and Atom reading, with the checks shared by the API and the widget
-    auth.py             pairing codes and sessions (api_sessions.json)
-    pairing_notice.py  the notice that shows a pairing code on the computer
-    web_settings.py     the browser's part of the configuration, checked for the file and the API
-    web_files.py        the files of the browser interface, never outside their folder
+    popup_linux.py      the notice through the desktop's notifications (notify-send)
+    autostart.py        start-up task on Windows: install, status, uninstall
+    autostart_linux.py  start-up entry on Linux (XDG autostart)
+api/                    the web API: run it with python -m dashboard.api.metrics_api
+    metrics_api.py      the REST API: routes, pairing, settings
+    metrics.py          the collector: samples every figure, computes rates and rankings
     history.py          recorded values for the graphs, and the rate arithmetic
-    sensors.py          the readers of the running system (dispatcher)
-    sensors_windows.py Windows readers (performance counters, NVML, Afterburner, RTSS)
-    sensors_linux.py   Linux readers (/proc, lm-sensors, NVML, dmidecode)
-    audio_linux.py     default audio devices on Linux (pactl)
-    drawing.py          shared drawing helpers (fonts, cards, bars, number formats)
-    palette.py          colours
+    metrics_client.py   what the widgets use to read the API (short timeout and cache)
+    sources.py          internet data (feeds, weather, forecasts), cached
+    feeds.py            RSS and Atom reading, shared by the API and the news widget
+    web.py              downloads from the internet, with their precautions
+    auth.py             pairing codes and sessions (api_sessions.json)
+    pairing_notice.py   the notice that shows a pairing code on the computer
+    web_settings.py     the browser's part of the configuration, checked
+    web_files.py        the files of the browser interface, never outside their folder
+    web_ui/             the built browser interface, served by the API (committed)
+sensors/                the hardware
+    dispatcher.py       the readers of the running system (picks Windows or Linux)
+    windows.py          Windows readers (performance counters, NVML, Afterburner, RTSS)
+    linux.py            Linux readers (/proc, lm-sensors, NVML, dmidecode)
+    audio_linux.py      default audio devices on Linux (pactl)
+    readings.py         finding a figure among the readings of a monitoring program
+    diagnosis.py        the message for each source that gives nothing
+utils/                  shared helpers that depend on nothing else in the project
+    logfile.py          trims the log file at start
+    hotkeys.py          parsing of keyboard shortcuts ("ctrl+alt+right")
+    platform_support.py which module of each part is used on this system
 web/                    the browser interface's sources (React, Vite): npm test, npm run build
-usb_dashboard/web_ui/   the built interface, served by the API (committed)
-tests/                  unit tests (python -m unittest discover -s tests -t .)
+tests/                  unit tests, in groups that mirror the packages: usb/, api/, sensors/,
+                        utils/, tools/ (python -m unittest discover -s tests -t .)
                         (test_popup_functional.py opens the real notice window: it runs
                         only with USB_DASHBOARD_GUI_TESTS=1, on a Windows desktop)
-tools/                  rule checks, UML generator, usb_dashboard.ps1 (control the start-up daemon)
+tools/                  rule checks, UML generator, dashboard.ps1 (control the start-up daemon)
 docs/uml/               generated UML diagrams (Mermaid)
 ```
 
 A widget has a `type`, an `update()` that asks the metrics client for its data (never
 the hardware directly) and a `draw()` in its own image, with (0, 0) at its corner. To add a kind, create a `Widget` subclass
-in `usb_dashboard/widgets/`, list it in `widgets/__init__.py` and describe it
+in `dashboard/widgets/`, list it in `widgets/__init__.py` and describe it
 (size, options) in `catalog.py`.
 
 ## Development rules
