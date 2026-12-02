@@ -134,18 +134,43 @@ class ProtocolTest(unittest.TestCase):
         blue = usb_screen.to_rgb565(Image.new("RGB", (1, 1), (0, 0, 255)))
         self.assertEqual((red, green, blue), (b"\x00\xf8", b"\xe0\x07", b"\x1f\x00"))
 
-    def test_changed_boxes_reports_the_changed_lines_of_each_band(self):
+    def blank(self):
+        """A black picture of the screen's size."""
+        return Image.new("RGB", (usb_screen.WIDTH, usb_screen.HEIGHT), "black")
+
+    def test_changed_boxes_reports_the_changed_line_at_full_width(self):
         """One changed pixel gives a box of its own line, across the full width."""
-        old = Image.new("RGB", (usb_screen.WIDTH, usb_screen.HEIGHT), "black")
-        new = old.copy()
+        old, new = self.blank(), self.blank()
         new.putpixel((10, 25), (255, 255, 255))
-        boxes = usb_screen.changed_boxes(old, new, [(0, 50), (50, 100)])
-        self.assertEqual(boxes, [(0, 25, usb_screen.WIDTH, 26)])  # full width, changed line
+        self.assertEqual(usb_screen.changed_boxes(old, new), [(0, 25, usb_screen.WIDTH, 26)])
 
     def test_changed_boxes_is_empty_when_nothing_changed(self):
         """Identical pictures need nothing sent."""
-        image = Image.new("RGB", (usb_screen.WIDTH, usb_screen.HEIGHT), "black")
-        self.assertEqual(usb_screen.changed_boxes(image, image.copy(), [(0, 100)]), [])
+        image = self.blank()
+        self.assertEqual(usb_screen.changed_boxes(image, image.copy()), [])
+
+    def test_distant_changes_make_separate_boxes(self):
+        """The unchanged lines between two changes are not sent."""
+        old, new = self.blank(), self.blank()
+        new.putpixel((0, 5), (255, 0, 0))
+        new.putpixel((0, 200), (255, 0, 0))
+        self.assertEqual(usb_screen.changed_boxes(old, new),
+                         [(0, 5, usb_screen.WIDTH, 6), (0, 200, usb_screen.WIDTH, 201)])
+
+    def test_close_changes_are_sent_together(self):
+        """A small gap is cheaper to send than a second box."""
+        old, new = self.blank(), self.blank()
+        new.putpixel((0, 5), (255, 0, 0))
+        new.putpixel((0, 5 + usb_screen.MERGE_GAP + 1), (255, 0, 0))  # gap == MERGE_GAP
+        self.assertEqual(usb_screen.changed_boxes(old, new),
+                         [(0, 5, usb_screen.WIDTH, 5 + usb_screen.MERGE_GAP + 2)])
+
+    def test_a_gap_just_above_the_limit_splits_the_boxes(self):
+        """One more unchanged line than MERGE_GAP makes two boxes."""
+        old, new = self.blank(), self.blank()
+        new.putpixel((0, 5), (255, 0, 0))
+        new.putpixel((0, 5 + usb_screen.MERGE_GAP + 2), (255, 0, 0))
+        self.assertEqual(len(usb_screen.changed_boxes(old, new)), 2)
 
 
 class ScreenTest(unittest.TestCase):

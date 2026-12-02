@@ -13,6 +13,13 @@ from PIL import ImageDraw
 from usb_dashboard import catalog
 
 
+# How often a widget reads its data, in seconds, unless it says otherwise. The sensors
+# change slowly and the screen shows them at most every few seconds, so reading them
+# faster (when a timer makes the page refresh every second, for instance) only costs
+# processor time and makes rates (network, disk) jumpy.
+UPDATE_SECONDS = 2.0
+
+
 class Widget:
     """A part of the screen, with its own data.
 
@@ -23,6 +30,10 @@ class Widget:
 
     #: Kind of widget: a key of catalog.TYPES.
     type: str
+
+    #: The least time between two update() calls. 0 means at every refresh: for widgets
+    #: whose update() is free and must not be late (a clock, a timer).
+    update_seconds: float = UPDATE_SECONDS
 
     def __init__(self, options: dict[str, bool | str]) -> None:
         # Complete: the configuration fills in every option of the kind, so
@@ -49,7 +60,7 @@ class Widget:
         return None
 
     def update(self) -> None:
-        """Read fresh data. Called once per refresh, before draw()."""
+        """Read fresh data. Called before draw(), at most every `update_seconds`."""
 
     def draw(self, draw: ImageDraw.ImageDraw) -> None:
         """Draw the widget with the data read by update()."""

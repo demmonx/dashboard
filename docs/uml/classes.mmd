@@ -40,6 +40,7 @@ classDiagram
     }
     class Clock {
         +type
+        +update_seconds
         +now
         +timezone
         +update()
@@ -130,7 +131,6 @@ classDiagram
     }
     class Dashboard {
         +pages
-        +bands
         +switcher
         +background
         +reloader
@@ -385,6 +385,7 @@ classDiagram
     }
     class Timer {
         +type
+        +update_seconds
         -_beeped
         -_silence
         +beep
@@ -428,6 +429,7 @@ classDiagram
     }
     class Widget {
         +type
+        +update_seconds
         +id
         +options
         +position

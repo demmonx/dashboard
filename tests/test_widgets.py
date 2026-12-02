@@ -90,6 +90,13 @@ class BaseWidgetTest(unittest.TestCase):
         with self.assertRaises(NotImplementedError):
             Widget({}).draw(None)
 
+    def test_only_the_clock_and_the_timer_read_at_every_refresh(self):
+        """Sensors are read every UPDATE_SECONDS; the cheap, time-driven widgets always."""
+        always = {kind for kind, cls in widgets.CLASSES.items()
+                  if cls.update_seconds == 0}
+        self.assertEqual(always, {"clock", "timer"})
+        self.assertEqual(Widget.update_seconds, 2.0)
+
     def test_size_comes_from_the_catalog(self):
         """Every instance of a kind has the size the catalog gives for it."""
         self.assertEqual(clock.Clock(options("clock")).size, catalog.TYPES["clock"].size)

@@ -16,8 +16,6 @@ Third-party packages: pip install pyserial pillow
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-
 import serial
 from PIL import Image, ImageChops
 from serial.tools import list_ports
@@ -191,23 +189,40 @@ class Screen:
 # milliseconds and saves seconds of transfer.
 
 
-def changed_boxes(
-    old: Image.Image, new: Image.Image, bands: Iterable[tuple[int, int]]
-) -> list[tuple[int, int, int, int]]:
-    """Return the full-width boxes covering the changed lines of each band.
+# Two changed areas closer than this many lines are sent as one box. Every box costs a
+# command and a flush, while an unchanged line costs about a fiftieth of a second to
+# send again: below a few lines, sending the gap is cheaper than a second box.
+MERGE_GAP = 4
 
-    ``bands`` contains the (top, bottom) lines of the areas to check separately.
+
+def changed_boxes(
+    old: Image.Image, new: Image.Image, merge_gap: int = MERGE_GAP
+) -> list[tuple[int, int, int, int]]:
+    """Return the full-width boxes that cover every changed line, and nothing else.
+
+    A line is changed when any of its pixels differs. Consecutive changed lines make
+    one box; changed lines separated by more than `merge_gap` unchanged ones make
+    separate boxes, so that a change at the top of the screen and another at the bottom
+    do not send everything in between.
 
     The screen garbles small rectangles, but full-width updates are reliable,
-    like full-screen ones.
+    like full-screen ones: that is why the boxes are whole lines and not just the
+    changed pixels.
     """
-    boxes = []
-    for top, bottom in bands:
-        region = (0, top, WIDTH, bottom)
-        # The difference image is black where nothing changed; its bounding box is
-        # the smallest rectangle containing every change (None if there is none).
-        bbox = ImageChops.difference(old.crop(region), new.crop(region)).getbbox()
-        if bbox:
-            # Keep only the changed lines, but always the whole width.
-            boxes.append((0, top + bbox[1], WIDTH, top + bbox[3]))
-    return boxes
+    # The difference image is black where nothing changed; its bounding box is
+    # the smallest rectangle containing every change (None if there is none).
+    difference = ImageChops.difference(old, new)
+    area = difference.getbbox()
+    if area is None:
+        return []
+    width = difference.width
+    boxes: list[list[int]] = []  # [top, bottom] of each run of changed lines
+    # Only the lines between the first and the last change can differ.
+    for line in range(area[1], area[3]):
+        if not difference.crop((0, line, width, line + 1)).getbbox():
+            continue  # this line is unchanged
+        if boxes and line - boxes[-1][1] <= merge_gap:
+            boxes[-1][1] = line + 1  # close enough: extend the box over the gap
+        else:
+            boxes.append([line, line + 1])
+    return [(0, top, width, bottom) for top, bottom in boxes]

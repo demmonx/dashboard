@@ -160,6 +160,10 @@ class Timer(Widget):
 
     type = "timer"
 
+    # Read at every refresh: the time is free to read, and a stale clock or a countdown
+    # that ends late would be seen at once.
+    update_seconds = 0.0
+
     def __init__(self, options, clock: Callable[[], float] = time.monotonic) -> None:
         super().__init__(options)
         self.label = str(options["label"]).strip() or "Timer"
