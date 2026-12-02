@@ -366,9 +366,6 @@ class MainTest(unittest.TestCase):
         self.addCleanup(patcher.stop)
         # main() starts the metrics service in this process unless told otherwise: a
         # real one would read the hardware and keep a thread running during the tests.
-        patcher = mock.patch.object(daemon, "start_metrics")
-        self.start_metrics = patcher.start()
-        self.start_metrics.return_value = None  # no embedded service, so no pairing watch
         self.addCleanup(patcher.stop)
 
     def run_main(self, *arguments):
@@ -739,7 +736,6 @@ class LogOptionTest(unittest.TestCase):
             with mock.patch.object(sys, "stdout", sys.stdout), \
                     mock.patch.object(sys, "stderr", sys.stderr), \
                     mock.patch.object(daemon.time, "sleep"), \
-                    mock.patch.object(daemon, "start_metrics"), \
                     mock.patch.object(sys, "argv", ["daemon", "--config", str(config_file),
                                                     "--preview", str(Path(directory) / "p.png"),
                                                     "--log", str(log)]):
@@ -804,27 +800,6 @@ class PageIntervalTest(unittest.TestCase):
 
 # The service is replaced too: what is tested is the decision (use the URL given, or
 # start one here), not the threads or the hardware behind it.
-
-
-class StartMetricsTest(unittest.TestCase):
-    """start_metrics(): the widgets read a service named on the command line, or one started here."""
-
-    def test_an_external_url_is_used_and_nothing_is_started(self):
-        """With --metrics-url, no service is started in this program."""
-        with mock.patch.object(daemon.metrics_api, "start_embedded") as start, \
-                mock.patch.object(daemon.metrics_client, "configure") as configure:
-            self.assertIsNone(daemon.start_metrics("http://10.0.0.5:9000"))
-        start.assert_not_called()
-        configure.assert_called_once_with("http://10.0.0.5:9000", report=daemon.log)
-
-    def test_without_a_url_the_service_runs_here(self):
-        """The default: the service starts in this process, and the widgets use its address."""
-        server = mock.Mock(url="http://127.0.0.1:50000")
-        with mock.patch.object(daemon.metrics_api, "start_embedded", return_value=server), \
-                mock.patch.object(daemon.metrics_client, "configure") as configure:
-            result = daemon.start_metrics(None)
-        self.assertIs(result, server)
-        configure.assert_called_once_with("http://127.0.0.1:50000", report=daemon.log)
 
 
 class TimerShortcutsTest(unittest.TestCase):

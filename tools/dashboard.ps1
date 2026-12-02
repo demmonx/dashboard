@@ -55,7 +55,7 @@ param(
 # Stop at the first error instead of carrying on with a half-done job.
 $ErrorActionPreference = 'Stop'
 
-# These two must match dashboard/usb/autostart.py (TASK_NAME and default_log_path):
+# These two must match dashboard/utils/service.py (USB.task) and dashboard/utils/autostart.py (default_log_path):
 # the script controls the task that module registers and reads the log it writes.
 $TaskName = 'USB Dashboard'
 $LogFile = Join-Path $env:LOCALAPPDATA 'dashboard\daemon.log'

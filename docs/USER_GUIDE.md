@@ -123,9 +123,8 @@ Start the daemon, which drives the USB screen:
 python -m dashboard.usb.daemon
 ```
 
-Then open the web dashboard. The metrics service runs inside the daemon by default, on a
-free port of this computer. To use a fixed port, start the service yourself and point the
-daemon at it:
+Then open the web dashboard. The API and the daemon are two separate programs: start the API
+first, then the daemon, which reads the figures from it:
 
 ```powershell
 python -m dashboard.api.metrics_api
@@ -264,9 +263,8 @@ not kept, and the page shows why.
 
 This computer is trusted and needs no code. Another device must pair once:
 
-1. Start the service so that it listens on the local network:
-   `python -m dashboard.api.metrics_api --lan`, or `python -m dashboard.usb.daemon --lan`
-   (for the service inside the daemon).
+1. Start the API so that it listens on the local network:
+   `python -m dashboard.api.metrics_api --lan`.
 2. On the phone, open `http://<the computer's address>:9000/`. The page asks for a pairing
    code.
 3. On the computer, a notice appears on the desktop with a six-digit code, valid for two
@@ -328,9 +326,7 @@ It reads the configuration, drives the USB screen, and shows the pages. Its opti
 | `--page 2` | page shown at start, or saved by `--preview` (default 1). |
 | `--log FILE` | append messages and errors to a file (useful when started with no console). |
 | `--config FILE.json` | configuration file to use (see section 5). |
-| `--metrics-url URL` | read the figures from a metrics service already running. |
-| `--metrics-port PORT` | port of the service that runs inside the daemon. |
-| `--lan` | let phones and tablets reach the service inside the daemon (see 2.10). |
+| `--metrics-url URL` | the API the figures come from (default `http://127.0.0.1:9000`). |
 
 To see the image of a page without a screen:
 

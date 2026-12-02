@@ -19,7 +19,7 @@ WINDOWS_ONLY = ("dashboard.sensors.windows", "dashboard.usb.popup",
                 "dashboard.usb.hotkey_listener", "dashboard.usb.widgets.audio")
 LINUX_ONLY = ("dashboard.sensors.linux", "dashboard.sensors.audio_linux",
               "dashboard.usb.popup_linux", "dashboard.usb.hotkey_listener_linux",
-              "dashboard.usb.autostart_linux")
+              "dashboard.utils.autostart_linux")
 
 
 class DetectTest(unittest.TestCase):
@@ -103,7 +103,7 @@ class SelectionTest(unittest.TestCase):
                     "audio": "dashboard.usb.widgets.audio",
                     "popup": "dashboard.usb.popup",
                     "hotkeys": "dashboard.usb.hotkey_listener",
-                    "autostart": "dashboard.usb.autostart"}
+                    "autostart": "dashboard.utils.autostart"}
         for part, module in expected.items():
             with self.subTest(part=part):
                 self.assertEqual(self.select("win32", part).__name__, module)
@@ -114,7 +114,7 @@ class SelectionTest(unittest.TestCase):
                     "audio": "dashboard.sensors.audio_linux",
                     "popup": "dashboard.usb.popup_linux",
                     "hotkeys": "dashboard.usb.hotkey_listener_linux",
-                    "autostart": "dashboard.usb.autostart_linux"}
+                    "autostart": "dashboard.utils.autostart_linux"}
         for part, module in expected.items():
             with self.subTest(part=part):
                 self.assertEqual(self.select("linux", part).__name__, module)

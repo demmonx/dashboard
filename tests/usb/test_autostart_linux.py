@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from dashboard.usb import autostart_linux
+from dashboard.utils import autostart_linux
 
 
 class PathsTest(unittest.TestCase):
@@ -31,7 +31,7 @@ class PathsTest(unittest.TestCase):
     def test_the_entry_is_in_the_xdg_autostart_folder(self):
         """$XDG_CONFIG_HOME/autostart/dashboard.desktop."""
         self.assertEqual(autostart_linux.entry_path(),
-                         self.home / "cfg" / "autostart" / "dashboard.desktop")
+                         self.home / "cfg" / "autostart" / "dashboard-usb.desktop")
 
     def test_the_log_is_in_the_xdg_state_folder(self):
         """$XDG_STATE_HOME/dashboard/daemon.log."""
@@ -43,7 +43,7 @@ class PathsTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True), \
                 mock.patch.object(autostart_linux.Path, "home", return_value=self.home):
             self.assertEqual(autostart_linux.entry_path(),
-                             self.home / ".config" / "autostart" / "dashboard.desktop")
+                             self.home / ".config" / "autostart" / "dashboard-usb.desktop")
             self.assertEqual(autostart_linux.default_log_path(),
                              self.home / ".local" / "state" / "dashboard" / "daemon.log")
 

@@ -159,55 +159,6 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(self.server.url.startswith("http://127.0.0.1:"))
 
 
-class EmbeddedTest(unittest.TestCase):
-    """start_embedded(): the service started inside the daemon, with fake hardware."""
-
-    def test_it_starts_a_collector_and_a_server_on_a_free_port(self):
-        """The collector runs, and the server gets a real port, on loopback."""
-        collector_class = mock.Mock()
-        with mock.patch.object(metrics_api, "Collector", collector_class), \
-                mock.patch.object(metrics_api, "make_server") as make, \
-                mock.patch("dashboard.sensors.dispatcher.default_readers", return_value=object()), \
-                mock.patch.object(metrics_api.threading, "Thread") as thread:
-            server = metrics_api.start_embedded()
-        collector_class.return_value.start.assert_called_once()
-        make.assert_called_once()
-        self.assertEqual(make.call_args[0][1:3], ("127.0.0.1", 0))
-        self.assertIs(server, make.return_value)
-        thread.return_value.start.assert_called_once()
-
-    def test_lan_listens_on_every_address_on_the_default_port(self):
-        """With --lan, phones and tablets can reach the port the dashboard expects."""
-        with mock.patch.object(metrics_api, "Collector"), \
-                mock.patch.object(metrics_api, "make_server") as make, \
-                mock.patch("dashboard.sensors.dispatcher.default_readers", return_value=object()), \
-                mock.patch.object(metrics_api.threading, "Thread"):
-            metrics_api.start_embedded(lan=True)
-        self.assertEqual(make.call_args[0][1:3], ("0.0.0.0", metrics_api.DEFAULT_PORT))
-
-
-class PortTest(unittest.TestCase):
-    """The port of the embedded service: the default is 9000, and it can be chosen."""
-
-    def start(self, **options):
-        """Start the embedded service with fake readers and return the make_server call."""
-        with mock.patch.object(metrics_api, "Collector"),                 mock.patch.object(metrics_api, "make_server") as make,                 mock.patch("dashboard.sensors.dispatcher.default_readers", return_value=object()),                 mock.patch.object(metrics_api.threading, "Thread"):
-            metrics_api.start_embedded(**options)
-        return make.call_args[0][1:3]
-
-    def test_the_default_port_is_9000(self):
-        """The documented default."""
-        self.assertEqual(metrics_api.DEFAULT_PORT, 9000)
-
-    def test_a_chosen_port_is_used_on_the_network(self):
-        """--metrics-port 9100 with --lan listens on 9100 on every address."""
-        self.assertEqual(self.start(lan=True, port=9100), ("0.0.0.0", 9100))
-
-    def test_a_chosen_port_is_used_on_this_computer(self):
-        """Without --lan the port is still the one asked for."""
-        self.assertEqual(self.start(port=9200), ("127.0.0.1", 9200))
-
-
 class MainTest(unittest.TestCase):
     """main(): the command line starts the service and stops on Ctrl+C."""
 

@@ -239,7 +239,7 @@ a device). Each system has its own readers:
 
 ## 8. The REST API
 
-The API is served by `dashboard/api/metrics_api.py` (or inside the daemon). All answers are JSON.
+The API is served by `dashboard/api/metrics_api.py`, a program of its own. All answers are JSON.
 Errors are JSON too: `{"error": "..."}`.
 
 **Access.** Without `--lan` the API listens on this computer only, and nothing else needs a

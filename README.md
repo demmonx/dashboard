@@ -104,10 +104,10 @@ The figures, the internet data (news, weather, forecasts) and the settings are s
 as JSON by one API (`dashboard/api/metrics_api.py`). The dashboard and the browser
 interface are both clients of it:
 
-- **By default** the API runs inside the daemon, on a free port of `127.0.0.1`: nothing
-  to start beside it, and the start-up task works as before.
-- **Shared**: `python -m dashboard.api.metrics_api` (port 9000 by default, `--port`, `--host`),
-  then `python -m dashboard.usb.daemon --metrics-url http://127.0.0.1:9000`.
+- **Two services**: the API (`python -m dashboard.api.metrics_api`, port 9000 by default,
+  `--port`, `--host`, `--lan`) and the USB screen daemon (`python -m dashboard.usb.daemon`), which
+  reads the figures from the API at `--metrics-url` (default `http://127.0.0.1:9000`). Each one
+  has its own start-up task (see "Start with Windows").
 
 | Endpoint | Answers |
 |---|---|
@@ -133,8 +133,8 @@ cookie for 30 days. The sessions are listed and removed on the computer's Settin
 Nothing sensitive is written in clear: a session is stored as a hash, in `api_sessions.json`
 at the root of the project (ignored by git).
 
-**The local network.** `--lan` (on the API or on the daemon) makes the API reachable from
-phones and tablets, on the default port 9000 (`--port` or `--metrics-port` to choose another).
+**The local network.** `--lan` on the API makes it reachable from phones and tablets, on the
+default port 9000 (`--port` to choose another).
 Then every endpoint except `/health` and the pairing needs a paired session, because the
 figures include the process list. Without the daemon (the standalone API), the codes are
 printed in the console instead of the notice.
@@ -180,8 +180,7 @@ The daemon is meant to run for weeks and never gives up by itself:
   programs, and disappears as soon as the screen answers again. `--no-popup` turns it off.
 - **A widget fails** (a sensor that raises, a library that misbehaves): its area stays
   empty, the other widgets keep working, and the error is logged once.
-- **The metrics service does not answer** (a `--metrics-url` that is down, for
-  instance): the figures show dashes, and `metrics service unreachable` is logged once,
+- **The API does not answer** (it is not running, or `--metrics-url` names the wrong address): the figures show dashes, and `metrics service unreachable` is logged once,
   with `metrics service reachable` when it is back. A failing sample is logged once too,
   and sampling goes on.
 - **A bug elsewhere**: the traceback is logged and the daemon restarts its connection.
@@ -193,19 +192,19 @@ still accepted but does nothing: retrying is now the default.
 
 ## Start with Windows
 
-    python -m dashboard.usb.autostart install      # start the dashboard at each logon
-    python -m dashboard.usb.autostart status       # state, last and next run
-    python -m dashboard.usb.autostart uninstall
+The two services start at each logon, as two scheduled tasks of your account (no administrator
+rights). Install the API first, then the USB screen:
 
-`install` registers a scheduled task for your account (no administrator rights):
-it runs `pythonw -m dashboard.usb.daemon --wait` from the project folder, without a
-console window, 15 seconds after logon, and restarts the daemon if it crashes.
-Extra options go after `install`, for example `install --brightness 80`. With no
-console, messages and errors are written to `%LOCALAPPDATA%\dashboard\daemon.log`
-(the daemon's `--log` option). Run `install` again after moving the project folder.
+    python -m dashboard.api.autostart install --lan   # the API: "Dashboard API" (--lan: phones)
+    python -m dashboard.usb.autostart install         # the USB screen: "USB Dashboard"
+    python -m dashboard.usb.autostart status          # state, last and next run (either one)
+    python -m dashboard.usb.autostart uninstall       # remove a task (the API has its own)
 
-To control the daemon once it is installed, use the PowerShell script (no administrator
-rights needed):
+Each task runs `pythonw -m <module>` from the project folder, without a console window, 15
+seconds after logon, and restarts its program if it crashes. Extra options go after `install`
+(for example `install --brightness 80` for the USB screen, `install --lan` for the API). With no
+console, messages and errors are written to `%LOCALAPPDATA%\dashboard\daemon.log` (the USB screen)
+and `%LOCALAPPDATA%\dashboard\api.log` (the API). Run `install` again after moving the project folder.
 
     .\tools\dashboard.ps1 status              # task, process, screen state, last log lines
     .\tools\dashboard.ps1 restart             # after changing the configuration
@@ -230,9 +229,10 @@ Each part that differs between systems has one module per system, chosen at star
 
     pip install -r requirements.txt               # python-xlib is installed on Linux only
     sudo apt install lm-sensors dmidecode libnotify-bin pulseaudio-utils libglib2.0-bin   # gdbus
-    python -m dashboard.usb.daemon                # the same options as on Windows
+    python -m dashboard.api.metrics_api           # the same options as on Windows
+    python -m dashboard.usb.daemon                # the USB screen, reading the API
     python -m dashboard.usb.autostart install     # start at login (~/.config/autostart)
-    python -m dashboard.usb.autostart uninstall
+    python -m dashboard.api.autostart install     # the API starts at login too
 
 What works: the CPU name, usage and frequency, the temperatures and fan speeds (lm-sensors),
 the NVIDIA card (the driver's NVML library), the RAM speed (dmidecode, needs root: without
@@ -321,8 +321,7 @@ dashboard/              the package: the parts below, plus the package itself
         hotkey_listener_linux.py global shortcuts on X11 (python-xlib)
         popup.py        the notice window in the top-right corner of the desktop (Windows API)
         popup_linux.py  the notice through the desktop's notifications (notify-send)
-        autostart.py    start-up task on Windows: install, status, uninstall
-        autostart_linux.py start-up entry on Linux (XDG autostart)
+        autostart.py    the USB screen as a start-up task (python -m dashboard.usb.autostart)
     api/                the web API: run it with python -m dashboard.api.metrics_api
         metrics_api.py  the REST API: routes, pairing, settings
         metrics.py      the collector: samples every figure, computes rates and rankings
@@ -335,6 +334,7 @@ dashboard/              the package: the parts below, plus the package itself
         pairing_notice.py the notice that shows a pairing code on the computer
         web_settings.py the browser's part of the configuration, checked
         web_files.py    the files of the browser interface, never outside their folder
+        autostart.py    the API as a start-up task (python -m dashboard.api.autostart)
         web_ui/         the built browser interface, served by the API (committed)
     sensors/            the hardware
         dispatcher.py   the readers of the running system (picks Windows or Linux)
@@ -347,6 +347,9 @@ dashboard/              the package: the parts below, plus the package itself
         logfile.py      trims the log file at start
         hotkeys.py      parsing of keyboard shortcuts ("ctrl+alt+right")
         platform_support.py which module of each part is used on this system
+        service.py      the two services (the USB screen and the API): names, modules, logs
+        autostart.py    start-up tasks on Windows, one per service
+        autostart_linux.py start-up entries on Linux (XDG autostart), one per service
 web/                    the browser interface's sources (React, Vite): npm test, npm run build
 tests/                  unit tests, in groups that mirror the packages: usb/, api/, sensors/,
                         utils/, tools/ (python -m unittest discover -s tests -t .)

@@ -32,8 +32,8 @@ BACKENDS: dict[str, dict[str, str]] = {
               LINUX: "dashboard.usb.popup_linux"},
     "hotkeys": {WINDOWS: "dashboard.usb.hotkey_listener",
                 LINUX: "dashboard.usb.hotkey_listener_linux"},
-    "autostart": {WINDOWS: "dashboard.usb.autostart",
-                  LINUX: "dashboard.usb.autostart_linux"},
+    "autostart": {WINDOWS: "dashboard.utils.autostart",
+                  LINUX: "dashboard.utils.autostart_linux"},
 }
 
 # The detected system, kept once it is known: the system does not change while the
