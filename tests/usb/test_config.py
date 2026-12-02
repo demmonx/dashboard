@@ -8,9 +8,9 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from usb_dashboard import catalog
-from usb_dashboard import config
-from usb_dashboard.config import Config, ConfigError, Page, WidgetConfig
+from dashboard import catalog
+from dashboard import config
+from dashboard.config import Config, ConfigError, Page, WidgetConfig
 
 
 def single(widgets: list) -> Config:

@@ -1,7 +1,7 @@
 {
-  "name": "usb-dashboard-web",
+  "name": "dashboard-web",
   "version": "1.0.0",
-  "description": "Browser interface of the USB dashboard (served by the API).",
+  "description": "Browser interface of the Dashboard (served by the API).",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

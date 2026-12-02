@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from usb_dashboard.sensors import audio_linux
+from dashboard.sensors import audio_linux
 
 INFO = {"default_sink_name": "alsa_output.pci-0000_00_1f.3.analog-stereo",
         "default_source_name": "alsa_input.pci-0000_00_1f.3.analog-stereo"}

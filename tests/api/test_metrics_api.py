@@ -15,8 +15,8 @@ import urllib.error
 import urllib.request
 from unittest import mock
 
-from usb_dashboard.api import history, metrics_api
-from usb_dashboard.api.metrics import Collector, Readers
+from dashboard.api import history, metrics_api
+from dashboard.api.metrics import Collector, Readers
 from tests.api.test_metrics import FakeClock, readers
 
 
@@ -33,7 +33,7 @@ class RoutingTest(unittest.TestCase):
 
     def test_health_says_ok(self):
         """The service answers to a health check, with its status and this computer's name."""
-        with mock.patch("usb_dashboard.api.metrics_api.socket.gethostname", return_value="DESK-1"):
+        with mock.patch("dashboard.api.metrics_api.socket.gethostname", return_value="DESK-1"):
             self.assertEqual(api_with().handle("/health", {}),
                              (200, {"status": "ok", "hostname": "DESK-1"}))
 
@@ -167,7 +167,7 @@ class EmbeddedTest(unittest.TestCase):
         collector_class = mock.Mock()
         with mock.patch.object(metrics_api, "Collector", collector_class), \
                 mock.patch.object(metrics_api, "make_server") as make, \
-                mock.patch("usb_dashboard.sensors.dispatcher.default_readers", return_value=object()), \
+                mock.patch("dashboard.sensors.dispatcher.default_readers", return_value=object()), \
                 mock.patch.object(metrics_api.threading, "Thread") as thread:
             server = metrics_api.start_embedded()
         collector_class.return_value.start.assert_called_once()
@@ -180,7 +180,7 @@ class EmbeddedTest(unittest.TestCase):
         """With --lan, phones and tablets can reach the port the dashboard expects."""
         with mock.patch.object(metrics_api, "Collector"), \
                 mock.patch.object(metrics_api, "make_server") as make, \
-                mock.patch("usb_dashboard.sensors.dispatcher.default_readers", return_value=object()), \
+                mock.patch("dashboard.sensors.dispatcher.default_readers", return_value=object()), \
                 mock.patch.object(metrics_api.threading, "Thread"):
             metrics_api.start_embedded(lan=True)
         self.assertEqual(make.call_args[0][1:3], ("0.0.0.0", metrics_api.DEFAULT_PORT))
@@ -191,7 +191,7 @@ class PortTest(unittest.TestCase):
 
     def start(self, **options):
         """Start the embedded service with fake readers and return the make_server call."""
-        with mock.patch.object(metrics_api, "Collector"),                 mock.patch.object(metrics_api, "make_server") as make,                 mock.patch("usb_dashboard.sensors.dispatcher.default_readers", return_value=object()),                 mock.patch.object(metrics_api.threading, "Thread"):
+        with mock.patch.object(metrics_api, "Collector"),                 mock.patch.object(metrics_api, "make_server") as make,                 mock.patch("dashboard.sensors.dispatcher.default_readers", return_value=object()),                 mock.patch.object(metrics_api.threading, "Thread"):
             metrics_api.start_embedded(**options)
         return make.call_args[0][1:3]
 
@@ -215,7 +215,7 @@ class MainTest(unittest.TestCase):
         """The service runs in this process and returns 0 on Ctrl+C."""
         server = mock.Mock(url="http://127.0.0.1:8765")
         server.serve_forever.side_effect = KeyboardInterrupt
-        with mock.patch("usb_dashboard.sensors.dispatcher.default_readers", return_value=object()), \
+        with mock.patch("dashboard.sensors.dispatcher.default_readers", return_value=object()), \
                 mock.patch.object(metrics_api, "Collector") as collector_class, \
                 mock.patch.object(metrics_api, "make_server", return_value=server) as make, \
                 contextlib.redirect_stdout(io.StringIO()):  # the banner is not the test's concern

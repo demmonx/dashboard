@@ -12,7 +12,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from usb_dashboard.sensors import linux as sensors_linux
+from dashboard.sensors import linux as sensors_linux
 
 CPUINFO = """processor\t: 0
 vendor_id\t: AuthenticAMD

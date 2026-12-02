@@ -11,15 +11,15 @@ import sys
 import unittest
 from unittest import mock
 
-from usb_dashboard.utils import platform_support
+from dashboard.utils import platform_support
 
 # Modules that exist only on one system: importing them on the other one would break
 # (winreg, pycaw) or is pointless (the notice window's Win32 calls, python-xlib).
-WINDOWS_ONLY = ("usb_dashboard.sensors.windows", "usb_dashboard.popup",
-                "usb_dashboard.hotkey_listener", "usb_dashboard.widgets.audio")
-LINUX_ONLY = ("usb_dashboard.sensors.linux", "usb_dashboard.sensors.audio_linux",
-              "usb_dashboard.popup_linux", "usb_dashboard.hotkey_listener_linux",
-              "usb_dashboard.autostart_linux")
+WINDOWS_ONLY = ("dashboard.sensors.windows", "dashboard.popup",
+                "dashboard.hotkey_listener", "dashboard.widgets.audio")
+LINUX_ONLY = ("dashboard.sensors.linux", "dashboard.sensors.audio_linux",
+              "dashboard.popup_linux", "dashboard.hotkey_listener_linux",
+              "dashboard.autostart_linux")
 
 
 class DetectTest(unittest.TestCase):
@@ -99,22 +99,22 @@ class SelectionTest(unittest.TestCase):
 
     def test_windows_gets_the_windows_modules(self):
         """Each part on Windows is its Windows module."""
-        expected = {"sensors": "usb_dashboard.sensors.windows",
-                    "audio": "usb_dashboard.widgets.audio",
-                    "popup": "usb_dashboard.popup",
-                    "hotkeys": "usb_dashboard.hotkey_listener",
-                    "autostart": "usb_dashboard.autostart"}
+        expected = {"sensors": "dashboard.sensors.windows",
+                    "audio": "dashboard.widgets.audio",
+                    "popup": "dashboard.popup",
+                    "hotkeys": "dashboard.hotkey_listener",
+                    "autostart": "dashboard.autostart"}
         for part, module in expected.items():
             with self.subTest(part=part):
                 self.assertEqual(self.select("win32", part).__name__, module)
 
     def test_linux_gets_the_linux_modules(self):
         """Each part on Linux is its Linux module."""
-        expected = {"sensors": "usb_dashboard.sensors.linux",
-                    "audio": "usb_dashboard.sensors.audio_linux",
-                    "popup": "usb_dashboard.popup_linux",
-                    "hotkeys": "usb_dashboard.hotkey_listener_linux",
-                    "autostart": "usb_dashboard.autostart_linux"}
+        expected = {"sensors": "dashboard.sensors.linux",
+                    "audio": "dashboard.sensors.audio_linux",
+                    "popup": "dashboard.popup_linux",
+                    "hotkeys": "dashboard.hotkey_listener_linux",
+                    "autostart": "dashboard.autostart_linux"}
         for part, module in expected.items():
             with self.subTest(part=part):
                 self.assertEqual(self.select("linux", part).__name__, module)

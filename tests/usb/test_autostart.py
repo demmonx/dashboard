@@ -9,7 +9,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import mock
 
-from usb_dashboard import autostart
+from dashboard import autostart
 
 NAMESPACE = {"t": "http://schemas.microsoft.com/windows/2004/02/mit/task"}
 
@@ -32,8 +32,8 @@ class TaskXmlTest(unittest.TestCase):
 
     def build(self, **changes):
         """The XML for a plain case, parsed so that tests can query it."""
-        values = dict(python=Path("C:/Python/pythonw.exe"), arguments="-m usb_dashboard.daemon",
-                      working_dir=Path("C:/projects/usb-dashboard"), user="PC\\me")
+        values = dict(python=Path("C:/Python/pythonw.exe"), arguments="-m dashboard.daemon",
+                      working_dir=Path("C:/projects/dashboard"), user="PC\\me")
         values.update(changes)
         return ET.fromstring(autostart.build_task_xml(**values).split("?>", 1)[1])
 
@@ -56,9 +56,9 @@ class TaskXmlTest(unittest.TestCase):
         self.assertEqual(action.findtext("t:Command", namespaces=NAMESPACE),
                          str(Path("C:/Python/pythonw.exe")))
         self.assertEqual(action.findtext("t:Arguments", namespaces=NAMESPACE),
-                         "-m usb_dashboard.daemon")
+                         "-m dashboard.daemon")
         self.assertEqual(action.findtext("t:WorkingDirectory", namespaces=NAMESPACE),
-                         str(Path("C:/projects/usb-dashboard")))
+                         str(Path("C:/projects/dashboard")))
 
     def test_the_daemon_is_never_stopped_by_a_time_limit(self):
         """The daemon runs for the whole session, and restarts if it crashes."""
@@ -95,7 +95,7 @@ class HelpersTest(unittest.TestCase):
         """The log goes under LOCALAPPDATA, away from the project folder."""
         with mock.patch.dict(os.environ, {"LOCALAPPDATA": "C:\\Data"}):
             self.assertEqual(autostart.default_log_path(),
-                             Path("C:\\Data") / "usb-dashboard" / "daemon.log")
+                             Path("C:\\Data") / "dashboard" / "daemon.log")
 
     def test_the_log_falls_back_on_the_home_folder(self):
         """Without LOCALAPPDATA the home folder is used."""
@@ -105,7 +105,7 @@ class HelpersTest(unittest.TestCase):
     def test_daemon_arguments_wait_and_log(self):
         """The daemon waits for the screen and logs to the given file."""
         text = autostart.daemon_arguments([], Path("C:/log dir/daemon.log"))
-        self.assertTrue(text.startswith("-m usb_dashboard.daemon --wait --log "))
+        self.assertTrue(text.startswith("-m dashboard.daemon --wait --log "))
         self.assertIn('"' + str(Path("C:/log dir/daemon.log")) + '"', text)
 
     def test_extra_arguments_are_passed_and_quoted_when_needed(self):
@@ -245,9 +245,9 @@ class LinuxDispatchTest(unittest.TestCase):
 
     def test_the_command_line_goes_to_the_linux_module(self):
         """main() hands the arguments to autostart_linux.main() when the system is Linux."""
-        from usb_dashboard.utils import platform_support
+        from dashboard.utils import platform_support
         with mock.patch.object(platform_support, "current_os",
-                               return_value=platform_support.LINUX),                 mock.patch("usb_dashboard.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
+                               return_value=platform_support.LINUX),                 mock.patch("dashboard.autostart_linux.main", return_value=0) as linux_main,                 mock.patch.object(autostart, "run_schtasks") as schtasks:
             self.assertEqual(autostart.main(["status"]), 0)
         linux_main.assert_called_once_with(["status"])
         schtasks.assert_not_called()

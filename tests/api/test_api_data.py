@@ -10,11 +10,11 @@ import threading
 import unittest
 from pathlib import Path
 
-from usb_dashboard import config
-from usb_dashboard.api import auth, history
-from usb_dashboard.api.metrics import Collector, Readers
-from usb_dashboard.api.metrics_api import MAX_BODY_BYTES, Api
-from usb_dashboard.api.sources import Sources
+from dashboard import config
+from dashboard.api import auth, history
+from dashboard.api.metrics import Collector, Readers
+from dashboard.api.metrics_api import MAX_BODY_BYTES, Api
+from dashboard.api.sources import Sources
 
 
 
@@ -320,9 +320,9 @@ class ClientTokenTest(unittest.TestCase):
     def test_no_session_header_is_sent(self):
         """A client without a token sends none."""
         from unittest import mock
-        from usb_dashboard.api.metrics_client import MetricsClient
+        from dashboard.api.metrics_client import MetricsClient
         client = MetricsClient("http://127.0.0.1:8765")
-        with mock.patch("usb_dashboard.api.metrics_client.urllib.request.urlopen",
+        with mock.patch("dashboard.api.metrics_client.urllib.request.urlopen",
                         side_effect=OSError("no service")) as opened:
             client.get("/health")
         self.assertFalse(opened.call_args[0][0].has_header("Authorization"))
@@ -330,7 +330,7 @@ class ClientTokenTest(unittest.TestCase):
     def test_feed_weather_and_forecast_are_read_through_the_client(self):
         """The methods the widgets use build the right requests."""
         from unittest import mock
-        from usb_dashboard.api.metrics_client import MetricsClient
+        from dashboard.api.metrics_client import MetricsClient
         client = MetricsClient("http://127.0.0.1:8765")
         with mock.patch.object(client, "get", return_value={"ok": 1}) as get:
             client.feed("https://a.example/rss")
@@ -419,8 +419,8 @@ class PairingCookieTest(unittest.TestCase):
     def test_the_session_is_a_cookie_and_not_in_the_body(self):
         """A real request on loopback: the answer sets the cookie and keeps the token out of the JSON."""
         import urllib.request
-        from usb_dashboard.api import auth as auth_module
-        from usb_dashboard.api.metrics_api import make_server
+        from dashboard.api import auth as auth_module
+        from dashboard.api.metrics_api import make_server
         clock = FakeClock()
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)

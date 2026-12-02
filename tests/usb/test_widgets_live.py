@@ -6,14 +6,14 @@ import types
 import unittest
 from unittest import mock
 
-from usb_dashboard import catalog
-from usb_dashboard.api import history
-from usb_dashboard import drawing
-from usb_dashboard.widgets import base, graph, processes, timer
+from dashboard import catalog
+from dashboard.api import history
+from dashboard import drawing
+from dashboard.widgets import base, graph, processes, timer
 
 from tests.usb.test_widgets import FakeService, options, paint, pixel, served
-from usb_dashboard import palette
-from usb_dashboard.api import metrics_client
+from dashboard import palette
+from dashboard.api import metrics_client
 
 
 class FormatSizeTest(unittest.TestCase):

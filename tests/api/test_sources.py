@@ -6,8 +6,8 @@ cache windows are checked exactly.
 
 import unittest
 
-from usb_dashboard.api import sources
-from usb_dashboard.api.sources import Sources, UnknownPlace
+from dashboard.api import sources
+from dashboard.api.sources import Sources, UnknownPlace
 
 
 class FakeClock:

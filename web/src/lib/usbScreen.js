@@ -4,7 +4,7 @@
 // new document, or an error message, and never changes its arguments: the component
 // keeps the previous document until the user's change is accepted.
 //
-// The rules are those of usb_dashboard/config.py, hotkeys.py, layout.py and of the
+// The rules are those of dashboard/config.py, hotkeys.py, layout.py and of the
 // former tkinter layout editor, which this file reproduces so that the
 // browser behaves the same. The server checks the document again when it is saved, so
 // these checks only give the user an immediate, readable message; a document that passes
@@ -435,7 +435,7 @@ export function removeWidget(document, pageIndex, widgetId) {
 
 // --- Layout: magnet, swap, snapping ----------------------------------------
 //
-// The rules of the tkinter layout editor (usb_dashboard/layout.py),
+// The rules of the tkinter layout editor (dashboard/layout.py),
 // applied to the widgets of one page. Boxes are kept in a Map from widget id to its rectangle,
 // in the order of the widget list, which is the order the tkinter code uses too.
 

@@ -1,6 +1,6 @@
 # User guide
 
-This guide explains how to use the three parts of usb-dashboard:
+This guide explains how to use the three parts of dashboard:
 
 1. the **USB screen**, the 3.5-inch display on your desk, driven by the daemon;
 2. the **web dashboard**, a page in your browser that shows the same figures and
@@ -98,7 +98,7 @@ on a real Linux machine. Please report anything that does not work.
 ### Limitations to know about
 
 - **Figures are missing, not wrong.** When a source is not running, its figure is shown as
-  missing. `python -m usb_dashboard.sensors.dispatcher` lists the readings the computer offers, which
+  missing. `python -m dashboard.sensors.dispatcher` lists the readings the computer offers, which
   helps find the one that is missing.
 - **The GPU fan reads 0 RPM at idle.** Most cards stop their fans at low load: this is normal.
 - **The frame rate is only measured in a game.** RivaTuner measures the game on screen.
@@ -120,7 +120,7 @@ pip install -r requirements.txt
 Start the daemon, which drives the USB screen:
 
 ```powershell
-python -m usb_dashboard.daemon
+python -m dashboard.daemon
 ```
 
 Then open the web dashboard. The metrics service runs inside the daemon by default, on a
@@ -128,8 +128,8 @@ free port of this computer. To use a fixed port, start the service yourself and 
 daemon at it:
 
 ```powershell
-python -m usb_dashboard.api.metrics_api
-python -m usb_dashboard.daemon --metrics-url http://127.0.0.1:9000
+python -m dashboard.api.metrics_api
+python -m dashboard.daemon --metrics-url http://127.0.0.1:9000
 ```
 
 Open <http://127.0.0.1:9000/> in a browser on this computer. The page is the web dashboard.
@@ -265,7 +265,7 @@ not kept, and the page shows why.
 This computer is trusted and needs no code. Another device must pair once:
 
 1. Start the service so that it listens on the local network:
-   `python -m usb_dashboard.api.metrics_api --lan`, or `python -m usb_dashboard.daemon --lan`
+   `python -m dashboard.api.metrics_api --lan`, or `python -m dashboard.daemon --lan`
    (for the service inside the daemon).
 2. On the phone, open `http://<the computer's address>:9000/`. The page asks for a pairing
    code.
@@ -310,7 +310,7 @@ All commands are run from the project folder.
 ### 4.1 The daemon
 
 ```powershell
-python -m usb_dashboard.daemon
+python -m dashboard.daemon
 ```
 
 It reads the configuration, drives the USB screen, and shows the pages. Its options:
@@ -335,13 +335,13 @@ It reads the configuration, drives the USB screen, and shows the pages. Its opti
 To see the image of a page without a screen:
 
 ```powershell
-python -m usb_dashboard.daemon --preview page1.png --page 1
+python -m dashboard.daemon --preview page1.png --page 1
 ```
 
 ### 4.2 The metrics service (REST API)
 
 ```powershell
-python -m usb_dashboard.api.metrics_api
+python -m dashboard.api.metrics_api
 ```
 
 It serves the figures, the internet data and the settings as JSON, and the web dashboard
@@ -369,7 +369,7 @@ figures are read.
 ### 4.3 Listing the sensors
 
 ```powershell
-python -m usb_dashboard.sensors.dispatcher
+python -m dashboard.sensors.dispatcher
 ```
 
 Lists every reading the computer offers, which helps when a figure is missing. The
@@ -378,9 +378,9 @@ processor temperature, for example, needs MSI Afterburner to be running.
 ### 4.4 Starting with Windows
 
 ```powershell
-python -m usb_dashboard.autostart install
-python -m usb_dashboard.autostart status
-python -m usb_dashboard.autostart uninstall
+python -m dashboard.autostart install
+python -m dashboard.autostart status
+python -m dashboard.autostart uninstall
 ```
 
 `install` starts the daemon at each logon, without a console window and without
@@ -389,15 +389,15 @@ administrator rights. Options given after `install` are passed to the daemon, fo
 
 ### 4.5 The PowerShell helper
 
-`tools\usb_dashboard.ps1` controls the installed daemon:
+`tools\dashboard.ps1` controls the installed daemon:
 
 ```powershell
-.\tools\usb_dashboard.ps1 status
-.\tools\usb_dashboard.ps1 restart
-.\tools\usb_dashboard.ps1 stop
-.\tools\usb_dashboard.ps1 start
-.\tools\usb_dashboard.ps1 logs -Follow
-.\tools\usb_dashboard.ps1 editor
+.\tools\dashboard.ps1 status
+.\tools\dashboard.ps1 restart
+.\tools\dashboard.ps1 stop
+.\tools\dashboard.ps1 start
+.\tools\dashboard.ps1 logs -Follow
+.\tools\dashboard.ps1 editor
 ```
 
 Only one program can use the USB screen. Stop a daemon started by hand before the start-up
@@ -426,7 +426,7 @@ valid is reported in a notice on the desktop.
 Converting an older `config.xml` once:
 
 ```powershell
-python -m usb_dashboard.config migrate
+python -m dashboard.config migrate
 ```
 
 ---
@@ -435,10 +435,10 @@ python -m usb_dashboard.config migrate
 
 | What you see | What to check |
 |---|---|
-| The dashboard says *Waiting for the service* | The service is not running. Start `python -m usb_dashboard.api.metrics_api`, or the daemon. |
+| The dashboard says *Waiting for the service* | The service is not running. Start `python -m dashboard.api.metrics_api`, or the daemon. |
 | The dashboard says *Pairing needed* | This device is not paired yet. Follow 2.10. |
-| The USB screen stays dark | Another program may use the screen (UsbMonitor, a daemon started by hand). Check the log with `tools\usb_dashboard.ps1 logs`. |
-| A figure is missing or always empty | Run `python -m usb_dashboard.sensors.dispatcher`. Some readings need a driver or a program (see 3). |
+| The USB screen stays dark | Another program may use the screen (UsbMonitor, a daemon started by hand). Check the log with `tools\dashboard.ps1 logs`. |
+| A figure is missing or always empty | Run `python -m dashboard.sensors.dispatcher`. Some readings need a driver or a program (see 3). |
 | A shortcut does nothing | Another program may already use it. The daemon names it in its log and skips it. |
 | A message starting with *Not saved:* | The server refused the change. The message says why. |
 | *No room left on the last page* | There are five pages, the maximum. Remove a display or a page first. |

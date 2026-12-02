@@ -5,14 +5,14 @@ omit =
     # The tests themselves.
     tests/*
     # Hardware readers: need the real hardware (Windows and Linux).
-    usb_dashboard/sensors/dispatcher.py
-    usb_dashboard/sensors/windows.py
-    usb_dashboard/sensors/linux.py
+    dashboard/sensors/dispatcher.py
+    dashboard/sensors/windows.py
+    dashboard/sensors/linux.py
     # Global keyboard shortcuts: need Windows and a message queue.
-    usb_dashboard/hotkey_listener.py
+    dashboard/hotkey_listener.py
     # The notice window in the corner of the desktop: needs a display. Its logic
     # (when to show and hide) is in connection_alert.py, which is counted.
-    usb_dashboard/popup.py
+    dashboard/popup.py
 
 [report]
 show_missing = True

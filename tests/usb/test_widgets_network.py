@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest import mock
 
-from usb_dashboard.widgets import forecast, rss
+from dashboard.widgets import forecast, rss
 
 from tests.usb.test_widgets import options, paint, served
 

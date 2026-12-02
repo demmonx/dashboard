@@ -5,7 +5,7 @@ A fake window records what it is asked to show, and a fake clock ends the reques
 
 import unittest
 
-from usb_dashboard.api import auth, pairing_notice
+from dashboard.api import auth, pairing_notice
 
 
 class FakeClock:

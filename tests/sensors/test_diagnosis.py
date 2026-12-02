@@ -1,8 +1,8 @@
-"""Tests of what the collector says about the sources that give nothing (usb_dashboard.sensors.diagnosis)."""
+"""Tests of what the collector says about the sources that give nothing (dashboard.sensors.diagnosis)."""
 
 import unittest
 
-from usb_dashboard.sensors import diagnosis
+from dashboard.sensors import diagnosis
 
 
 class ProblemsTest(unittest.TestCase):

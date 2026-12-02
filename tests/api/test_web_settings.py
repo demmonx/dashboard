@@ -7,7 +7,7 @@ the guarantee that the browser can never save what the dashboard cannot read.
 import copy
 import unittest
 
-from usb_dashboard.api import web_settings
+from dashboard.api import web_settings
 
 FEED = {"name": "BBC", "url": "https://feeds.example/rss"}
 PLACE = {"name": "Lyon", "city": "Lyon"}

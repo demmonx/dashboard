@@ -3,8 +3,8 @@
 import unittest
 from unittest import mock
 
-from usb_dashboard.sensors import readings
-from usb_dashboard.widgets import cpu
+from dashboard.sensors import readings
+from dashboard.widgets import cpu
 
 from tests.usb.test_widgets import options, paint
 

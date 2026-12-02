@@ -8,8 +8,8 @@ import sys
 import unittest
 from unittest import mock
 
-from usb_dashboard.sensors import dispatcher as sensors, linux as sensors_linux
-from usb_dashboard.utils import platform_support
+from dashboard.sensors import dispatcher as sensors, linux as sensors_linux
+from dashboard.utils import platform_support
 
 CPUINFO_LINUX = "model name\t: AMD Ryzen 5 5600X 6-Core Processor\n"
 
@@ -43,7 +43,7 @@ class DefaultReadersTest(unittest.TestCase):
     def test_the_audio_reader_returns_the_widgets_devices(self):
         """Calling the audio reader gives what audio_devices() returns, unchanged."""
         found = [("OUTPUT", "Speakers", 20.0, False), ("INPUT", "No device", None, False)]
-        with mock.patch("usb_dashboard.widgets.audio.audio_devices", return_value=found) as devices:
+        with mock.patch("dashboard.widgets.audio.audio_devices", return_value=found) as devices:
             self.assertEqual(self.build().audio(), found)
         devices.assert_called_once_with()
 
@@ -77,7 +77,7 @@ class LinuxDispatchTest(unittest.TestCase):
     def test_default_readers_use_the_linux_audio_and_no_nvidia_card(self):
         """The audio reader is the pactl one; without NVML the card is None, and the CPU counters are psutil's."""
         found = [("OUTPUT", "Speakers", 20.0, False), ("INPUT", "No device", None, False)]
-        with mock.patch.object(sensors, "NvidiaGpu", side_effect=OSError("no driver")),                 mock.patch.object(sensors, "PerfCounters") as perf,                 mock.patch("usb_dashboard.sensors.audio_linux.audio_devices", return_value=found):
+        with mock.patch.object(sensors, "NvidiaGpu", side_effect=OSError("no driver")),                 mock.patch.object(sensors, "PerfCounters") as perf,                 mock.patch("dashboard.sensors.audio_linux.audio_devices", return_value=found):
             readers = sensors.default_readers()
             self.assertEqual(readers.audio(), found)
         perf.assert_called_once_with()  # no Windows counter paths on Linux
@@ -86,9 +86,9 @@ class LinuxDispatchTest(unittest.TestCase):
     def test_the_linux_module_is_the_one_loaded(self):
         """sensors.cpu_name() on Linux resolves to sensors_linux, not sensors_windows."""
         with mock.patch.dict(sys.modules):
-            sys.modules.pop("usb_dashboard.sensors.windows", None)
+            sys.modules.pop("dashboard.sensors.windows", None)
             self.assertIs(platform_support.backend("sensors"), sensors_linux)
-            self.assertNotIn("usb_dashboard.sensors.windows", sys.modules)
+            self.assertNotIn("dashboard.sensors.windows", sys.modules)
 
 
 if __name__ == "__main__":

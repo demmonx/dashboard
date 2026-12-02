@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from usb_dashboard.api import auth
+from dashboard.api import auth
 
 
 class FakeClock:

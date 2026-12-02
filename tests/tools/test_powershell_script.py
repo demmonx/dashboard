@@ -1,4 +1,4 @@
-"""Tests of tools/usb_dashboard.ps1, the PowerShell script that controls the daemon.
+"""Tests of tools/dashboard.ps1, the PowerShell script that controls the daemon.
 
 The script's real work (starting and stopping a scheduled task) changes the machine,
 so the tests never run those actions. They check what can be checked safely: that the
@@ -14,9 +14,9 @@ import subprocess
 import unittest
 from pathlib import Path
 
-from usb_dashboard import autostart
+from dashboard import autostart
 
-SCRIPT = Path(__file__).resolve().parent.parent.parent / "tools" / "usb_dashboard.ps1"
+SCRIPT = Path(__file__).resolve().parent.parent.parent / "tools" / "dashboard.ps1"
 ACTIONS = ("status", "start", "stop", "restart", "logs", "install", "uninstall", "help")
 
 # Without PowerShell (another operating system) these tests cannot run; the project is
@@ -43,7 +43,7 @@ class ScriptTextTest(unittest.TestCase):
         SCRIPT.read_bytes().decode("ascii")  # raises UnicodeDecodeError otherwise
 
     def test_it_controls_the_task_that_autostart_registers(self):
-        """The task name must be the one usb_dashboard.autostart registers."""
+        """The task name must be the one dashboard.autostart registers."""
         self.assertIn(f"$TaskName = '{autostart.TASK_NAME}'", self.text)
 
     def test_it_reads_the_log_that_the_daemon_writes(self):
@@ -63,7 +63,7 @@ class ScriptTextTest(unittest.TestCase):
 
     def test_the_daemon_is_recognised_by_its_command_line(self):
         """Only processes that run the daemon may be stopped, never other Python programs."""
-        self.assertIn(r"usb_dashboard\.daemon", self.text)
+        self.assertIn(r"dashboard\.daemon", self.text)
 
 
 @unittest.skipIf(POWERSHELL is None, "PowerShell is not available")

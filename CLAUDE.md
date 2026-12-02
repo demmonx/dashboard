@@ -23,11 +23,11 @@ screen, the editor's labels and messages, command-line help, error messages).
   (`python -m coverage run -m unittest discover -s tests -t .`, then
   `python -m coverage report`). Never lower the threshold to make a change pass.
 - Not counted (see `.coveragerc`): the tests themselves and the Windows hardware readers
-  (`usb_dashboard/sensors/dispatcher.py`, `usb_dashboard/hotkey_listener.py`) and the
-  desktop notice window (`usb_dashboard/popup.py`). Keep their
+  (`dashboard/sensors/dispatcher.py`, `dashboard/hotkey_listener.py`) and the
+  desktop notice window (`dashboard/popup.py`). Keep their
   logic thin and move anything testable into a module that is counted (as
-  `usb_dashboard/utils/layout.py` does for the editor's geometry, and
-  `usb_dashboard/utils/hotkeys.py` for the shortcut parser).
+  `dashboard/utils/layout.py` does for the editor's geometry, and
+  `dashboard/utils/hotkeys.py` for the shortcut parser).
 - Tests must not need the screen, the network or a GPU: fake them. The one
   exception is `tests/test_popup_functional.py`, which opens the real notice
   window; it is skipped unless `USB_DASHBOARD_GUI_TESTS=1` is set, so the normal
@@ -91,24 +91,24 @@ Do not bypass the hook (`--no-verify`) and do not weaken a check; fix the cause.
 
 ## Project layout
 
-Python: the package `usb_dashboard/` has four parts, and a new module goes in the part it belongs
+Python: the package `dashboard/` has four parts, and a new module goes in the part it belongs
 to. No Python file lives at the root of the repository.
 
-- `usb_dashboard/`: the USB screen only. The daemon (`daemon.py`, run with
-  `python -m usb_dashboard.daemon`), the screen, the widgets (`widgets/`), the pages, the palette,
+- `dashboard/`: the USB screen only. The daemon (`daemon.py`, run with
+  `python -m dashboard.daemon`), the screen, the widgets (`widgets/`), the pages, the palette,
   the configuration, the notices and the start-up.
-- `usb_dashboard/api/`: the web API (`python -m usb_dashboard.api.metrics_api`), its client, the
+- `dashboard/api/`: the web API (`python -m dashboard.api.metrics_api`), its client, the
   pairing, the internet data, the checks of the settings, and the built interface (`web_ui/`).
-- `usb_dashboard/sensors/`: the hardware. The dispatcher and the Windows and Linux readers, the
+- `dashboard/sensors/`: the hardware. The dispatcher and the Windows and Linux readers, the
   readings of the monitoring programs, and the diagnosis of a missing source.
-- `usb_dashboard/utils/`: the shared helpers that depend on nothing else in the project (the log
+- `dashboard/utils/`: the shared helpers that depend on nothing else in the project (the log
   file, the keyboard shortcut parser, the choice of the system's backend).
 
 Dependencies go one way: `utils/` imports nothing from the project; `sensors/` imports `utils/`;
 `api/` and the USB part import the others. One known exception: `sensors/dispatcher.py` imports
 `api/metrics.py` for the `Readers` structure it fills. Do not add another.
 
-Imports are absolute (`from usb_dashboard.utils.hotkeys import parse`).
+Imports are absolute (`from dashboard.utils.hotkeys import parse`).
 
 Tests: `tests/` mirrors the packages, in `tests/usb/`, `tests/api/`, `tests/sensors/`,
 `tests/utils/` and `tests/tools/`. The tests of a module `x.py` are in `test_x.py`, in its group.
@@ -117,7 +117,7 @@ Web: `web/src/` has the entry points `main.jsx` and `App.jsx`, and four folders:
 `components/` by screen (`common/` for the shared pieces, `dashboard/`, `usb/`, `settings/`),
 `lib/` for the logic without React (pure functions, no DOM), `hooks/` for the React hooks, and
 `styles/` for the CSS. The tests are in `web/tests/lib/` (for `lib/`) and `web/tests/components/`
-(for the components). The build goes to `usb_dashboard/api/web_ui/`.
+(for the components). The build goes to `dashboard/api/web_ui/`.
 
 Configuration: `config.json` at the root (the local copy, `config.local.json`, is not committed).
 See `README.md`.

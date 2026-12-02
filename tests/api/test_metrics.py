@@ -10,8 +10,8 @@ import types
 import unittest
 from unittest import mock
 
-from usb_dashboard.api import history, metrics
-from usb_dashboard.api.metrics import Collector, Readers
+from dashboard.api import history, metrics
+from dashboard.api.metrics import Collector, Readers
 
 
 def readers(**changes):

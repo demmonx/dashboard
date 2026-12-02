@@ -4,7 +4,7 @@ import threading
 import unittest
 from unittest import mock
 
-from usb_dashboard.api import history, web
+from dashboard.api import history, web
 
 
 # The network is never touched by the tests: urlopen is replaced by a fake response

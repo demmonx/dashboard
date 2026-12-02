@@ -8,8 +8,8 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from usb_dashboard.api import metrics_client
-from usb_dashboard.api.metrics_client import MetricsClient
+from dashboard.api import metrics_client
+from dashboard.api.metrics_client import MetricsClient
 
 
 def response(body: bytes):

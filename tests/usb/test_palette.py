@@ -4,7 +4,7 @@ import sys
 import types
 import unittest
 
-from usb_dashboard import palette
+from dashboard import palette
 
 # The palette's names and their configuration keys, as apply() expects them.
 NAMES = {"bg": "BG", "card": "CARD", "line": "LINE", "text": "TEXT", "muted": "MUTED",
@@ -47,16 +47,16 @@ class PaletteTest(unittest.TestCase):
         self.assertEqual(palette.TEXT, self.original["text"])
 
     def test_a_module_that_imported_the_colour_gets_the_new_one(self):
-        """A module with `from usb_dashboard.palette import ACCENT` is rebound to the new value."""
+        """A module with `from dashboard.palette import ACCENT` is rebound to the new value."""
         old = self.original["accent"]
-        widget = self.fake_module("usb_dashboard.fake_widget", ACCENT=old, LABEL="x")
+        widget = self.fake_module("dashboard.fake_widget", ACCENT=old, LABEL="x")
         palette.apply(self.new_palette(accent="#abcdef"))
         self.assertEqual(widget.ACCENT, "#abcdef")
         self.assertEqual(widget.LABEL, "x")
 
     def test_a_module_holding_another_value_is_left_alone(self):
         """Only the globals that hold the OLD value of a colour are rebound."""
-        other = self.fake_module("usb_dashboard.fake_other", SOMETHING="#777777",
+        other = self.fake_module("dashboard.fake_other", SOMETHING="#777777",
                                  TEXT_COLOUR=self.original["text"])
         palette.apply(self.new_palette(accent="#abcdef"))
         self.assertEqual(other.SOMETHING, "#777777")
@@ -70,13 +70,13 @@ class PaletteTest(unittest.TestCase):
 
     def test_an_unchanged_palette_touches_nothing(self):
         """When no colour differs, no module is rebound at all."""
-        widget = self.fake_module("usb_dashboard.fake_same", ACCENT=self.original["accent"])
+        widget = self.fake_module("dashboard.fake_same", ACCENT=self.original["accent"])
         palette.apply(self.new_palette())
         self.assertEqual(widget.ACCENT, self.original["accent"])
 
     def test_each_colour_name_is_updated_independently(self):
         """Changing several colours at once updates each of them, not only the first."""
-        widget = self.fake_module("usb_dashboard.fake_many", BG=self.original["bg"],
+        widget = self.fake_module("dashboard.fake_many", BG=self.original["bg"],
                                   ERROR=self.original["error"])
         palette.apply(self.new_palette(bg="#000001", error="#000002"))
         self.assertEqual((palette.BG, palette.ERROR), ("#000001", "#000002"))

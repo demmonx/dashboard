@@ -1,11 +1,11 @@
-"""Tests of the removal of an old log file at start-up (usb_dashboard.utils.logfile)."""
+"""Tests of the removal of an old log file at start-up (dashboard.utils.logfile)."""
 
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from usb_dashboard.utils import logfile
+from dashboard.utils import logfile
 
 DAY = 24 * 3600
 NOW = 1_000_000_000.0

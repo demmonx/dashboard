@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from usb_dashboard import popup_linux
+from dashboard import popup_linux
 
 
 class FakeRunner:

@@ -2,8 +2,8 @@
 
 import unittest
 
-from usb_dashboard.utils import hotkeys
-from usb_dashboard.utils.hotkeys import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN
+from dashboard.utils import hotkeys
+from dashboard.utils.hotkeys import MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_WIN
 
 
 class ParseTest(unittest.TestCase):

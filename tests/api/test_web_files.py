@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from usb_dashboard.api import web_files
+from dashboard.api import web_files
 
 
 class ResolveTest(unittest.TestCase):

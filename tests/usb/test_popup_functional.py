@@ -18,8 +18,8 @@ import time
 import unittest
 from ctypes import wintypes
 
-from usb_dashboard import popup
-from usb_dashboard.connection_alert import ConnectionAlert
+from dashboard import popup
+from dashboard.connection_alert import ConnectionAlert
 
 ENABLED = sys.platform == "win32" and os.environ.get("USB_DASHBOARD_GUI_TESTS") == "1"
 WS_EX_TOPMOST = 0x00000008

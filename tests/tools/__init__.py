@@ -1,1 +1,1 @@
-"""Tests of the tools part of usb_dashboard."""
+"""Tests of the tools part of dashboard."""

@@ -1,6 +1,6 @@
 // The time zone of this device's clock: a per-device choice, kept in the browser (like the
 // layout lock), so that a tablet can show its own zone. Empty means the device's own zone.
-export const TIMEZONE_KEY = "usb-dashboard.timezone";
+export const TIMEZONE_KEY = "dashboard.timezone";
 
 // Reads the chosen zone; "" when none is chosen or the storage cannot be read (a private
 // window may refuse it, and the device's own zone is then shown).
