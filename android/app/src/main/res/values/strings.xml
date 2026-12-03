@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dashboard</string>
+    <string name="address_title">Connect to your PC</string>
+    <string name="address_help">Enter the IP address of the PC and the port of the dashboard service on your local network.</string>
+    <string name="hint_ip">IP address, for example 192.168.0.42</string>
+    <string name="hint_port">Port</string>
+    <string name="connect">Connect</string>
+    <string name="ip_invalid">Enter a valid IP address, for example 192.168.0.42.</string>
+    <string name="port_invalid">The port must be a number from 1 to 65535.</string>
+    <string name="unreachable_title">Cannot reach the PC</string>
+    <string name="unreachable_text">The app could not open %1$s.</string>
+    <string name="unreachable_checklist">Check that:\n• the dashboard service runs on the PC (python -m dashboard.api.metrics_api --lan);\n• the tablet and the PC are on the same Wi-Fi network;\n• the IP address of the PC has not changed (ipconfig on the PC).</string>
+    <string name="no_interface_title">The PC answers, but the interface is missing</string>
+    <string name="no_interface_text">The service at %1$s has no web interface. Build it on the PC (see the README) and restart the service.</string>
+    <string name="pairing_needed">Pairing needed</string>
+    <string name="connecting_title">Connecting to the PC</string>
+    <string name="connecting_text">Trying %1$s for 5 seconds...</string>
+    <string name="scan_network">Scan the network</string>
+    <string name="enter_manually">Enter the address manually</string>
+    <string name="scan_again">Scan again</string>
+    <string name="scan_title">Looking for the PC</string>
+    <string name="scan_running">Searching %1$s on port %2$d...</string>
+    <string name="scan_done">Found %1$d. Tap one to connect.</string>
+    <string name="scan_none">No PC answers on port %1$d. Check that the service runs with --lan, or enter the address manually.</string>
+    <string name="scan_no_network">No local network found. Connect the tablet to Wi-Fi.</string>
+    <string name="change_address">Change address</string>
+    <string name="retry">Retry</string>
+</resources>

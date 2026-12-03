@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher icon: a PC monitor showing a small bar chart, in the colours of the web interface. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- The screen of the monitor -->
+    <path
+        android:pathData="M26,30 H82 V70 H26 Z"
+        android:strokeColor="#ff6b1a"
+        android:strokeWidth="4"
+        android:strokeLineJoin="round" />
+
+    <!-- The bars of the dashboard, in the cyan of the interface -->
+    <path
+        android:fillColor="#6fd6e8"
+        android:pathData="M36,58 H44 V64 H36 Z" />
+    <path
+        android:fillColor="#6fd6e8"
+        android:pathData="M48,46 H56 V64 H48 Z" />
+    <path
+        android:fillColor="#6fd6e8"
+        android:pathData="M60,52 H68 V64 H60 Z" />
+
+    <!-- The stand of the monitor -->
+    <path
+        android:pathData="M54,70 V80 M42,80 H66"
+        android:strokeColor="#ff6b1a"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+</vector>
