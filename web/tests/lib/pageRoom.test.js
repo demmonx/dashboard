@@ -1,47 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { GRID_MARGIN, bottomOf, roomAtEnd, visibleRows } from "../../src/lib/pageRoom.js";
+import { GRID_MARGIN, roomOnPage, visibleRows } from "../../src/lib/pageRoom.js";
 import { newDisplay } from "../../src/lib/displays.js";
 
-describe("bottomOf", () => {
-  it("is 0 for an empty page", () => {
-    expect(bottomOf([])).toBe(0);
-  });
-
-  it("is the largest y plus h, not the last item in the list", () => {
-    const items = [
-      { x: 0, y: 0, w: 4, h: 3 },
-      { x: 4, y: 5, w: 4, h: 2 },
-      { x: 8, y: 1, w: 4, h: 6 },
-    ];
-    expect(bottomOf(items)).toBe(7);
-  });
-});
-
-describe("roomAtEnd", () => {
+describe("roomOnPage", () => {
   const rows = 20;
   const cols = 12;
 
-  it("places the block at the left edge, below the lowest item", () => {
-    const items = [{ x: 4, y: 0, w: 4, h: 3 }, { x: 0, y: 2, w: 4, h: 4 }];
-    expect(roomAtEnd(items, { w: 4, h: 3 }, { rows, cols })).toEqual({ x: 0, y: 6, w: 4, h: 3 });
+  it("starts at row 0 on an empty page", () => {
+    expect(roomOnPage([], { w: 4, h: 3 }, { rows, cols })).toEqual({ x: 0, y: 0, w: 4, h: 3 });
   });
 
-  it("starts at row 0 on an empty page", () => {
-    expect(roomAtEnd([], { w: 4, h: 3 }, { rows, cols })).toEqual({ x: 0, y: 0, w: 4, h: 3 });
+  it("takes the first free spot from the top, to the right of an item if it is there", () => {
+    const items = [{ x: 0, y: 0, w: 8, h: 4 }];
+    expect(roomOnPage(items, { w: 4, h: 3 }, { rows, cols })).toEqual({ x: 8, y: 0, w: 4, h: 3 });
+  });
+
+  // Bug: a free gap above the lowest item was ignored, so the widget went to a new page.
+  it("uses a free gap above the lowest item when the bottom has no room", () => {
+    const items = [{ x: 0, y: 0, w: 12, h: 3 }, { x: 0, y: 10, w: 12, h: 8 }];
+    expect(roomOnPage(items, { w: 4, h: 3 }, { rows, cols })).toEqual({ x: 0, y: 3, w: 4, h: 3 });
+  });
+
+  it("finds the gap beside an item, not only a full-width gap", () => {
+    const items = [{ x: 0, y: 0, w: 8, h: 4 }, { x: 8, y: 0, w: 4, h: 2 }];
+    expect(roomOnPage(items, { w: 4, h: 2 }, { rows, cols })).toEqual({ x: 8, y: 2, w: 4, h: 2 });
   });
 
   it("accepts a block whose bottom is exactly on the last visible row", () => {
     const items = [{ x: 0, y: 0, w: 12, h: 17 }];
-    expect(roomAtEnd(items, { w: 4, h: 3 }, { rows, cols })).toEqual({ x: 0, y: 17, w: 4, h: 3 });
+    expect(roomOnPage(items, { w: 4, h: 3 }, { rows, cols })).toEqual({ x: 0, y: 17, w: 4, h: 3 });
   });
 
   it("returns null when the block would end below the visible rows", () => {
     const items = [{ x: 0, y: 0, w: 12, h: 18 }];
-    expect(roomAtEnd(items, { w: 4, h: 3 }, { rows, cols })).toBeNull();
+    expect(roomOnPage(items, { w: 4, h: 3 }, { rows, cols })).toBeNull();
+  });
+
+  it("returns null when no gap and no space below fits the block", () => {
+    const items = [{ x: 0, y: 0, w: 12, h: 10 }, { x: 0, y: 10, w: 12, h: 8 }];
+    expect(roomOnPage(items, { w: 4, h: 3 }, { rows, cols })).toBeNull();
   });
 
   it("returns null when the block is wider than the columns (a phone has one)", () => {
-    expect(roomAtEnd([], { w: 4, h: 3 }, { rows, cols: 1 })).toBeNull();
+    expect(roomOnPage([], { w: 4, h: 3 }, { rows, cols: 1 })).toBeNull();
   });
 });
 

@@ -35,7 +35,7 @@ import {
 import { newDisplay, titleOf } from "../../lib/displays.js";
 import { fieldsOf, isEditable, optionProblem, optionsFrom } from "../../lib/displayFields.js";
 import OptionFields from "../common/OptionFields.jsx";
-import { GRID_MARGIN, roomAtEnd, visibleRows } from "../../lib/pageRoom.js";
+import { GRID_MARGIN, roomOnPage, visibleRows } from "../../lib/pageRoom.js";
 import { clampPage } from "../../lib/pages.js";
 import MetricDisplay from "./MetricDisplay.jsx";
 import Editor from "./Editor.jsx";
@@ -325,10 +325,11 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
     return 0;
   }
 
-  // "Add widget": a processor goes at the bottom of the current page when the window shows room
-  // for it there. Otherwise the view moves to the next page (a new page is made first if this is
-  // the last one and there is room for another), and the add form opens for that page. The form
-  // opens only after the new page is saved, so that it is offered the page the document holds.
+  // "Add widget": a processor goes in the first free spot of the current page that the window
+  // shows (a gap above the others counts). Otherwise the view moves to the next page (a new page
+  // is made first if this is the last one and there is room for another), and the add form opens
+  // for that page. The form opens only after the new page is saved, so that it is offered the
+  // page the document holds.
   async function addWidget() {
     setEditingId(null);
     const name = currentBreakpoint();
@@ -336,7 +337,7 @@ export default function Dashboard({ web, snapshot, onSave, onRemove, locked }) {
     const items = pageLayouts[current] ? pageLayouts[current][name] : [];
     const rows = visibleRows(window.innerHeight, topOffset(), ROW_HEIGHT + GRID_MARGIN);
     const size = sizeOf(newDisplay("processor", {}));
-    const spot = roomAtEnd(items, { w: Math.min(size.w, cols), h: size.h }, { rows, cols });
+    const spot = roomOnPage(items, { w: Math.min(size.w, cols), h: size.h }, { rows, cols });
     if (spot) {
       const added = addDisplay(web, newDisplay("processor", {}), current);
       const id = added.displays[added.displays.length - 1].id;

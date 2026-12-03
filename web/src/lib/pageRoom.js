@@ -6,24 +6,24 @@
 // h * rowHeight + (h - 1) * GRID_MARGIN pixels tall, so the pitch of one row is their sum.
 export const GRID_MARGIN = 12;
 
-// The lowest row used by the items: where the next free row starts. An empty page starts
-// at row 0.
-export function bottomOf(items) {
-  let bottom = 0;
-  for (const item of items) {
-    bottom = Math.max(bottom, item.y + item.h);
+// A place for a block of `size` (w by h) on the page, in the first free spot scanning rows
+// from the top and columns from the left, so that it fits in `cols` columns and ends within
+// `rows` rows. Otherwise null: the page has no room. A gap above the lowest item counts as
+// room too (a widget removed from the middle of a page leaves one). The block never overlaps.
+export function roomOnPage(items, size, { rows, cols }) {
+  if (size.w > cols) return null;
+  for (let y = 0; y + size.h <= rows; y += 1) {
+    for (let x = 0; x + size.w <= cols; x += 1) {
+      const block = { x, y, w: size.w, h: size.h };
+      if (!items.some((item) => overlaps(item, block))) return block;
+    }
   }
-  return bottom;
+  return null;
 }
 
-// A place for a block of `size` (w by h) below every item, at the left edge of the page, if
-// it fits in `cols` columns and ends within `rows` rows. Otherwise null: the page has no room.
-// The block goes below the lowest item rather than into a gap, so it never overlaps.
-export function roomAtEnd(items, size, { rows, cols }) {
-  if (size.w > cols) return null;
-  const y = bottomOf(items);
-  if (y + size.h > rows) return null;
-  return { x: 0, y, w: size.w, h: size.h };
+// Two rectangles of grid cells share a cell.
+function overlaps(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
 // How many whole grid rows fit between the top of the grid (`topOffset` pixels from the top
