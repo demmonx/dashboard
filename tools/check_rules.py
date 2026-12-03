@@ -35,8 +35,10 @@ MIN_COVERAGE = 80
 # Not checked: generated files, tooling folders, the IDE's files.
 # node_modules holds third-party packages (their licences and examples are not our text),
 # and web_ui is the interface's build output, generated from the sources in web/src.
+# build and .gradle are the Android project's Gradle output and cache (android/): git ignores
+# them, but they hold generated XML with other languages' resource names.
 SKIPPED_DIRS = {".git", ".idea", "__pycache__", ".claude", "docs", ".venv", "venv",
-                "node_modules", "web_ui"}
+                "node_modules", "web_ui", "build", ".gradle"}
 
 # Letters that French uses and English does not, as escapes so that this file does
 # not trigger its own check: the accented vowels, c cedilla, the oe ligature.

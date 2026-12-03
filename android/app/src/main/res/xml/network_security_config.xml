@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The PC's API is plain HTTP on the local network, and its address is typed by the user, so
+     cleartext traffic must be allowed. The session cookie carries no Secure flag, so HTTP works. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

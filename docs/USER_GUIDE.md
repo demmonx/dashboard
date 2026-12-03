@@ -275,6 +275,13 @@ This computer is trusted and needs no code. Another device must pair once:
 Phones and tablets see the same dashboard. Because the list of processes is part of the
 figures, every device except this computer must be paired.
 
+**The Android app.** The app in `android/` is a shortcut to the same page for a tablet:
+
+1. Install it (see `android/README.md`, "Build").
+2. Enter the computer's IP address and the port (9000 by default), or tap **Scan the network**
+   to pick the computer from a list. The API must have been started with `--lan`.
+3. Pair as above. The app then keeps the page open with the screen on.
+
 ---
 
 ## 3. The kinds of display

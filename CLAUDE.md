@@ -120,5 +120,11 @@ Web: `web/src/` has the entry points `main.jsx` and `App.jsx`, and four folders:
 `styles/` for the CSS. The tests are in `web/tests/lib/` (for `lib/`) and `web/tests/components/`
 (for the components). The build goes to `dashboard/api/web_ui/`.
 
+Android: `android/` is a separate Gradle project in Kotlin (not Python): the WebView client of
+the API, with its unit tests under `android/app/src/test/` (JUnit, `gradlew :app:testDebugUnitTest`).
+Its build output (`android/app/build/`) is ignored by git but not by `tools/check_rules.py`, which
+reads it and reports French-looking XML there: delete `android/app/build/` and `android/build/`
+before a commit.
+
 Configuration: `config.json` at the root (the local copy, `config.local.json`, is not committed).
 See `README.md`.

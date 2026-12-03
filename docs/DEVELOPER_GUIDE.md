@@ -139,6 +139,7 @@ The README has the full list of modules. The main ones:
 | `dashboard/utils/` | shared helpers that depend on nothing else in the project |
 | `web/src/` | the React interface: `App.jsx`, `components/` by screen, `lib/` (pure logic), `hooks/`, `styles/` |
 | `web/tests/` | the vitest tests: `lib/` and `components/` |
+| `android/` | the Android client: `app/src/main/java/dashboard/android/` (MainActivity, LanScan, ServerAddress, Reachability), unit tests in `app/src/test/` (JUnit, run with `gradlew :app:testDebugUnitTest`). It shows `dashboard/api/web_ui/` through a WebView, so a rebuild of the web interface also changes the app |
 | `tests/` | the unittest tests of the Python code, one `test_<module>.py` per module |
 | `tools/` | `check_rules.py`, `generate_uml.py`, `dashboard.ps1` |
 

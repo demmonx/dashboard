@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The palette of the web interface (web/src/styles/styles.css), light theme. -->
+<resources>
+    <color name="bg">#f4f7f9</color>
+    <color name="card">#ffffff</color>
+    <color name="line">#d5dfe5</color>
+    <color name="text">#13202a</color>
+    <color name="muted">#5b6e7a</color>
+    <color name="accent">#c94f0c</color>
+    <color name="on_accent">#ffffff</color>
+    <color name="error">#b42318</color>
+    <!-- The launcher icon's background: the dark background of the interface, in both themes. -->
+    <color name="icon_background">#0a0e11</color>
+</resources>
