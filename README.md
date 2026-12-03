@@ -134,7 +134,9 @@ Nothing sensitive is written in clear: a session is stored as a hash, in `api_se
 at the root of the project (ignored by git).
 
 **The local network.** `--lan` on the API makes it reachable from phones and tablets, on the
-default port 9000 (`--port` to choose another).
+default port 9000 (`--port` to choose another). The Android app in `android/` uses this same
+address: it connects to the IP and port typed by the user, or lists the PCs that answer on the
+port in the device's /24 subnet (see `android/README.md`).
 Then every endpoint except `/health` and the pairing needs a paired session, because the
 figures include the process list. Without the daemon (the standalone API), the codes are
 printed in the console instead of the notice.
@@ -352,6 +354,8 @@ dashboard/              the package: the parts below, plus the package itself
         autostart.py    start-up tasks on Windows, one per service
         autostart_linux.py start-up entries on Linux (XDG autostart), one per service
 web/                    the browser interface's sources (React, Vite): npm test, npm run build
+android/                the Android client: a WebView onto the browser interface (Kotlin,
+                        Gradle); its own project, see android/README.md
 tests/                  unit tests, in groups that mirror the packages: usb/, api/, sensors/,
                         utils/, tools/ (python -m unittest discover -s tests -t .)
                         (test_popup_functional.py opens the real notice window: it runs
