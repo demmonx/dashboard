@@ -125,6 +125,17 @@ class ProjectCheckTest(unittest.TestCase):
         self.write("docs/note.md", "caf\u00e9\n")
         self.assertEqual(check_rules.check_language(self.root), [])
 
+    def test_android_build_output_is_ignored(self):
+        """Gradle's build output and cache hold generated XML, not project text."""
+        self.write("android/app/build/merged/values-fr/strings.xml", "<string>Oui \u00e0</string>\n")
+        self.write("android/.gradle/cache.xml", "<x>\u00e9</x>\n")
+        self.assertEqual(check_rules.check_language(self.root), [])
+
+    def test_android_sources_are_still_checked(self):
+        """The Android project's own XML resources are checked like any other."""
+        self.write("android/app/src/main/res/values/strings.xml", "<string>caf\u00e9</string>\n")
+        self.assertEqual(len(check_rules.check_language(self.root)), 1)
+
     def test_uml_check_needs_the_diagrams(self):
         """Missing diagrams fail the check; fresh ones pass; stale ones fail again."""
         self.write("a.py", SAMPLE)
