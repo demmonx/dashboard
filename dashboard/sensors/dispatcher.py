@@ -130,10 +130,14 @@ def default_readers() -> metrics.Readers:
             found += [item.address for item in addresses if item.family == socket.AF_INET]
         return metrics.pick_address(found)
 
+    # The system's own fast reader of the programs when it has one (Windows, see
+    # process_table.py); psutil's otherwise, which is already quick on Linux.
+    processes = getattr(module, "process_reader", lambda: None)() or metrics.read_processes
+
     return metrics.Readers(
         perf=perf.read, afterburner=read_monitoring, rtss_fps=read_rtss_fps,
         nvidia=nvidia_figures, memory=memory, network=network, disk=disk,
-        processes=metrics.read_processes, drive_usage=drive_usage, static=static,
+        processes=processes, drive_usage=drive_usage, static=static,
         address=address, audio=audio)
 
 

@@ -236,6 +236,7 @@ class SampleTest(unittest.TestCase):
         processes = [("chrome", 5.0, 3000), ("game", 9.0, 1000)]
         sampler = collector(self.clock, memory=lambda: (8, 32, 25.0),
                             processes=lambda: processes)
+        sampler.sample_processes()
         snapshot = sampler.sample_once()
         self.assertEqual(snapshot["ram"], {"used": 8, "total": 32, "percent": 25.0})
         self.assertEqual(snapshot["processes"]["cpu"], [("game", 9.0), ("chrome", 5.0)])
@@ -349,8 +350,89 @@ class CpuThreadsAndAudioSnapshotTest(unittest.TestCase):
     def test_the_process_rankings_keep_up_to_ten_rows(self):
         """The web dashboard can ask for ten rows, so the collector keeps ten."""
         processes = [(f"p{index}", float(index), index) for index in range(12)]
-        snapshot = collector(self.clock, processes=lambda: processes).sample_once()
-        self.assertEqual(len(snapshot["processes"]["cpu"]), 10)
+        sampler = collector(self.clock, processes=lambda: processes)
+        sampler.sample_processes()
+        self.assertEqual(len(sampler.sample_once()["processes"]["cpu"]), 10)
+
+
+class ProcessThreadTest(unittest.TestCase):
+    """The programs are listed apart from the round, which only takes their last rankings."""
+
+    def test_the_round_does_not_read_the_programs(self):
+        """A slow list of programs must never hold up the other figures (and the API)."""
+        reads = []
+        sampler = collector(FakeClock(), processes=lambda: reads.append(1) or [])
+        sampler.sample_once()
+        sampler.sample_once()
+        self.assertEqual(reads, [])
+
+    def test_the_rankings_are_empty_before_the_first_list(self):
+        """The snapshot always has its two rankings, empty until the programs are read."""
+        self.assertEqual(collector(FakeClock()).sample_once()["processes"],
+                         {"cpu": [], "memory": []})
+
+    def test_each_round_takes_the_last_rankings(self):
+        """A new list of programs shows in the next round."""
+        lists = iter([[("a", 1.0, 10)], [("b", 2.0, 20)]])
+        sampler = collector(FakeClock(), processes=lambda: next(lists))
+        sampler.sample_processes()
+        self.assertEqual(sampler.sample_once()["processes"]["cpu"], [("a", 1.0)])
+        sampler.sample_processes()
+        self.assertEqual(sampler.sample_once()["processes"]["cpu"], [("b", 2.0)])
+
+    def test_a_failing_list_gives_empty_rankings(self):
+        """A broken reader of programs is contained like any other source."""
+        def broken():
+            raise OSError("refused")
+        with mock.patch("builtins.print"):
+            rankings = collector(FakeClock(), processes=broken).sample_processes()
+        self.assertEqual(rankings, {"cpu": [], "memory": []})
+
+    def test_programs_missing_are_reported_and_then_back(self):
+        """The diagnosis follows the last list: empty for a few rounds, then filled."""
+        lines = []
+        programs = []
+        sampler = Collector(readers(processes=lambda: programs), history.History(FakeClock()),
+                            clock=FakeClock(), report=lines.append)
+        sampler.sample_processes()
+        for _ in range(metrics.PROBLEM_ROUNDS):
+            sampler.sample_once()
+        self.assertTrue(any(line.startswith("no data:") and "process" in line.lower()
+                            for line in lines))
+        programs.append(("a", 1.0, 10))
+        sampler.sample_processes()
+        sampler.sample_once()
+        self.assertIn("data is back: processes", lines)
+
+    def test_run_lists_the_programs_on_their_own_thread(self):
+        """run() starts the process thread, which reads the programs at once."""
+        listed = threading.Event()
+        sampler = Collector(readers(processes=lambda: listed.set() or []),
+                            history.History(FakeClock()), interval=60, process_interval=60)
+        with mock.patch.object(metrics, "FIRST_GAP_SECONDS", 0):
+            sampler.start()
+            self.assertTrue(listed.wait(5))
+            sampler.stop()
+            sampler.join(5)
+        self.assertFalse(sampler.is_alive())
+
+    def test_a_bug_in_the_process_loop_is_reported_and_the_loop_goes_on(self):
+        """An unexpected error in a listing does not end the process thread."""
+        sampler = collector(FakeClock())
+        sampler.process_interval = 0
+        calls = []
+
+        def flaky():
+            """Fail once, then stop the loop."""
+            calls.append(1)
+            if len(calls) == 1:
+                raise RuntimeError("listing bug")
+            sampler.stop()
+        with mock.patch.object(sampler, "sample_processes", side_effect=flaky), \
+                mock.patch("builtins.print") as printed:
+            sampler._process_loop()  # in this thread: the test waits for nothing
+        self.assertEqual(len(calls), 2)
+        self.assertIn("listing bug", printed.call_args[0][0])
 
 
 class StaticTest(unittest.TestCase):

@@ -53,21 +53,26 @@ classDiagram
         -_lock
         -_meters
         -_missing
+        -_processes_seen
+        -_rankings
         -_reported
         -_static
         -_totals
         +history
         +interval
+        +process_interval
         +readers
         +report
         -_report_problems(current)
         -_rate(name, total)
         +sample_once()
+        +sample_processes()
         +latest()
         +static()
         -_load_static()
         +run()
-        -_round()
+        -_process_loop()
+        -_round(step)
         +stop()
     }
     class Config {
@@ -128,6 +133,13 @@ classDiagram
         +usage
         +update()
         +draw(draw)
+    }
+    class CpuShares {
+        -_last_time
+        -_previous
+        +clock
+        +cores
+        +shares(processes)
     }
     class Dashboard {
         +pages
@@ -289,6 +301,13 @@ classDiagram
     class Popup {
         +show(text)
         +hide()
+    }
+    class ProcessReader {
+        -_PROCESS_INFORMATION
+        -_TOO_SMALL
+        -_buffer
+        -_ntdll
+        -_shares
     }
     class Processes {
         +type

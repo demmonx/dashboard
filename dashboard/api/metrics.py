@@ -41,6 +41,14 @@ IGNORED = {"System Idle Process", "Idle"}
 # Rates need two readings. The collector takes the first one at start-up and the
 # second after this short delay, so that the first snapshot already has rates.
 FIRST_GAP_SECONDS = 1.0
+# The list of programs is read on its own thread, at this slower rhythm. Listing every
+# process is by far the most expensive reading (seconds on Windows when psutil has to
+# fall back to its slow path), and while it ran inside the main round it held up the
+# other figures and starved the HTTP threads of the GIL: the clients timed out. A
+# ranking of programs does not need to move every two seconds anyway.
+PROCESS_SECONDS = 4.0
+# The rankings before the first list of programs has been read.
+NO_RANKINGS = {"cpu": [], "memory": []}
 # The two audio entries of the snapshot, always in this order: the default output
 # first, then the default input. A missing device is shown with this name.
 AUDIO_KINDS = ("OUTPUT", "INPUT")
@@ -127,6 +135,7 @@ def _problems_of(utility, performance, afterburner, readers, memory, network, di
         "memory": memory is not None,
         "network": network is not None,
         "disk": disk is not None,
+        # `processes` is already a yes or no: whether the last list had any program.
         "processes": bool(processes),
         # `audio` is already the figures (dictionaries), not the raw readings.
         "audio": any(item["name"] != "No device" for item in audio),
@@ -260,9 +269,15 @@ class Collector(threading.Thread):
     def __init__(self, readers: Readers, store: history.History | None = None,
                  interval: float = history.SAMPLE_SECONDS,
                  clock: Callable[[], float] = time.monotonic,
-                 report: Callable[[str], None] | None = None) -> None:
+                 report: Callable[[str], None] | None = None,
+                 process_interval: float = PROCESS_SECONDS) -> None:
         super().__init__(name="metrics", daemon=True)
         self.readers = readers
+        self.process_interval = process_interval
+        # The last rankings of programs, and whether that list had anything in it (for
+        # the diagnosis). Written by the process thread, read by every round.
+        self._rankings: dict = NO_RANKINGS
+        self._processes_seen = False
         # Where the diagnosis lines go: the console, or the daemon's log when it is redirected.
         self.report = report or _print_line
         # How many rounds in a row each source has gone without a reading, and the ones already
@@ -329,18 +344,20 @@ class Collector(threading.Thread):
         disk = _safely(readers.disk, None)
         read, write = ((self._rate("disk_read", disk[0]), self._rate("disk_write", disk[1]))
                        if disk else (None, None))
-        processes = _safely(readers.processes, [])
+        # The programs are not read here but on their own thread (see PROCESS_SECONDS):
+        # the round takes the last rankings it produced.
+        with self._lock:
+            rankings, processes_seen = self._rankings, self._processes_seen
         audio = audio_figures(_safely(readers.audio, None))
         self._report_problems(_problems_of(utility, performance, afterburner, readers, memory,
-                                           network, disk, processes, audio))
+                                           network, disk, processes_seen, audio))
         snapshot = {
             "cpu": cpu,
             "gpu": gpu,
             "ram": ram,
             "network": {"down": down, "up": up, "address": _safely(readers.address, None)},
             "disk_io": {"read": read, "write": write},
-            "processes": {sort: top_processes(processes, sort, TOP_PROCESSES)
-                          for sort in ("cpu", "memory")},
+            "processes": rankings,
             "audio": audio,
         }
         # The graphs' figures: the same numbers the cards show.
@@ -351,6 +368,19 @@ class Collector(threading.Thread):
         with self._lock:
             self._latest = snapshot
         return snapshot
+
+    def sample_processes(self) -> dict:
+        """Read the list of programs once and keep its two rankings; return them.
+
+        Runs on the process thread (see run()); the next rounds of sample_once() put
+        these rankings in their snapshots.
+        """
+        processes = _safely(self.readers.processes, [])
+        rankings = {sort: top_processes(processes, sort, TOP_PROCESSES)
+                    for sort in ("cpu", "memory")}
+        with self._lock:
+            self._rankings, self._processes_seen = rankings, bool(processes)
+        return rankings
 
     def latest(self) -> dict | None:
         """The most recent snapshot, or None before the first sample."""
@@ -369,7 +399,12 @@ class Collector(threading.Thread):
             self._static = facts
 
     def run(self) -> None:
-        """Sample until stopped: twice at start-up (the rates need it), then at each interval."""
+        """Sample until stopped: twice at start-up (the rates need it), then at each interval.
+
+        The programs are listed by a second thread at their own rhythm, so that a slow
+        listing never delays the other figures.
+        """
+        threading.Thread(target=self._process_loop, name="metrics-processes", daemon=True).start()
         self._round()
         threading.Thread(target=self._load_static, name="metrics-static", daemon=True).start()
         self._halt.wait(FIRST_GAP_SECONDS)
@@ -377,10 +412,17 @@ class Collector(threading.Thread):
             self._round()
             self._halt.wait(self.interval)
 
-    def _round(self) -> None:
-        """One sample. A bug in it must not stop the figures for ever: it is reported, once per message."""
+    def _process_loop(self) -> None:
+        """List the programs until stopped, every process_interval seconds."""
+        while not self._halt.is_set():
+            self._round(self.sample_processes)
+            self._halt.wait(self.process_interval)
+
+    def _round(self, step: Callable[[], object] | None = None) -> None:
+        """One sample (sample_once by default). A bug in it must not stop the figures for
+        ever: it is reported, once per message."""
         try:
-            self.sample_once()
+            (step or self.sample_once)()
         except Exception as error:  # noqa: BLE001  (any bug, the thread must go on)
             message = f"{type(error).__name__}: {error}"
             if message != self._last_error:
