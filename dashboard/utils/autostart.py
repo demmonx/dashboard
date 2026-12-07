@@ -83,7 +83,10 @@ def build_task_xml(python: Path, arguments: str, working_dir: Path, user: str,
     """
     # Each setting is there for a reason: no time limit (the program never ends), no stopping on
     # battery (a laptop on battery should still show its dashboard), one instance at most, and a
-    # few restarts if it crashes.
+    # few restarts if it crashes. The priority is set because Task Scheduler's default (7) is
+    # below normal: when another program keeps every core busy (a Gradle build, a game), a
+    # below-normal process barely runs, and the API then took seconds to answer, so its
+    # clients timed out. 4 is the normal priority class, the same as a program started by hand.
     return f"""<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -114,6 +117,7 @@ def build_task_xml(python: Path, arguments: str, working_dir: Path, user: str,
     </RestartOnFailure>
     <StartWhenAvailable>true</StartWhenAvailable>
     <Enabled>true</Enabled>
+    <Priority>4</Priority>
   </Settings>
   <Actions Context="Author">
     <Exec>

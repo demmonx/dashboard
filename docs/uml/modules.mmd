@@ -22,6 +22,7 @@ flowchart LR
     dashboard_api_web_settings[dashboard.api.web_settings] --> dashboard_api_web[dashboard.api.web]
     dashboard_sensors_dispatcher[dashboard.sensors.dispatcher] --> dashboard_api_metrics[dashboard.api.metrics]
     dashboard_sensors_dispatcher[dashboard.sensors.dispatcher] --> dashboard_utils_platform_support[dashboard.utils.platform_support]
+    dashboard_sensors_windows[dashboard.sensors.windows] --> dashboard_sensors_process_table[dashboard.sensors.process_table]
     dashboard_usb_autostart[dashboard.usb.autostart] --> dashboard_utils_autostart[dashboard.utils.autostart]
     dashboard_usb_autostart[dashboard.usb.autostart] --> dashboard_utils_service[dashboard.utils.service]
     dashboard_usb_config[dashboard.usb.config] --> dashboard_api_web[dashboard.api.web]

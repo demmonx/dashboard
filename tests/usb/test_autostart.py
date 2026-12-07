@@ -68,6 +68,15 @@ class TaskXmlTest(unittest.TestCase):
         self.assertEqual(settings.findtext("t:RestartOnFailure/t:Count", namespaces=NAMESPACE), "3")
         self.assertEqual(settings.findtext("t:StopIfGoingOnBatteries", namespaces=NAMESPACE), "false")
 
+    def test_it_runs_at_normal_priority(self):
+        """Without a priority a task runs below normal, and a busy machine starves it.
+
+        A Gradle build on every core kept the API from answering for seconds: the
+        clients timed out. Priority 4 is the normal priority class.
+        """
+        settings = self.build().find("t:Settings", NAMESPACE)
+        self.assertEqual(settings.findtext("t:Priority", namespaces=NAMESPACE), "4")
+
     def test_special_characters_are_escaped(self):
         """A path with an ampersand must not break the XML."""
         action = self.build(working_dir=Path("C:/R&D/<dash>")).find("t:Actions/t:Exec", NAMESPACE)

@@ -9,6 +9,7 @@ in sensors_linux.py. Nothing here knows about the screen or about drawing.
 - MSI Afterburner's shared memory: CPU temperature, and FPS as a fallback.
 - RivaTuner Statistics Server (RTSS) shared memory: FPS.
 - The RAM's configured speed, through PowerShell (asked once).
+- The list of programs, from one reading of the process table (see process_table.py).
 
 Why ctypes and not a library: each source is a Windows DLL or a shared-memory
 block with a documented binary layout, and a ctypes wrapper of a few lines is
@@ -29,6 +30,8 @@ import subprocess
 from ctypes import wintypes
 
 import psutil
+
+from dashboard.sensors import process_table
 
 # The Windows counters the CPU card needs: the utility and the performance
 # (relative to the base frequency). Read by the dispatcher (sensors.py).
@@ -283,6 +286,54 @@ def read_monitoring() -> dict[str, float]:
 def drive_usage(drive: str) -> float:
     """Percent used of a drive ("C:"); OSError when it is not available."""
     return psutil.disk_usage(drive + "\\").percent
+
+
+class ProcessReader:
+    """The list of programs, from one reading of the system's process table.
+
+    See process_table.py for why psutil is not used here: this reads every process
+    in a single call instead of up to two system-wide readings per process. The
+    buffer is kept between calls and grown when Windows says it is too small.
+    """
+
+    # SystemProcessInformation, the class of NtQuerySystemInformation that lists the processes.
+    _PROCESS_INFORMATION = 5
+    # STATUS_INFO_LENGTH_MISMATCH: the buffer is too small (processes may start meanwhile).
+    _TOO_SMALL = 0xC0000004
+
+    def __init__(self) -> None:
+        self._ntdll = ctypes.WinDLL("ntdll")
+        self._ntdll.NtQuerySystemInformation.restype = ctypes.c_long
+        self._ntdll.NtQuerySystemInformation.argtypes = (
+            ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong))
+        self._buffer = ctypes.create_string_buffer(512 * 1024)
+        self._shares = process_table.CpuShares(psutil.cpu_count() or 1)
+
+    def __call__(self) -> list[tuple[str, float, float]]:
+        """(name, CPU share %, memory bytes) of every process; OSError if Windows refuses."""
+        needed = ctypes.c_ulong()
+        for _ in range(5):
+            status = self._ntdll.NtQuerySystemInformation(
+                self._PROCESS_INFORMATION, self._buffer, len(self._buffer), ctypes.byref(needed))
+            if status & 0xFFFFFFFF != self._TOO_SMALL:
+                break
+            # Room for the processes that may start before the next attempt.
+            self._buffer = ctypes.create_string_buffer(needed.value + 64 * 1024)
+        if status < 0:  # a negative NTSTATUS is an error; zero and above are successes
+            raise OSError(f"NtQuerySystemInformation failed: 0x{status & 0xFFFFFFFF:08X}")
+        table = process_table.parse(self._buffer, ctypes.addressof(self._buffer))
+        return self._shares.shares(table)
+
+
+def process_reader():
+    """The fast reader of the programs, or None where its layout does not apply (32-bit Python).
+
+    The offsets of process_table are those of 64-bit Windows; a 32-bit Python keeps
+    psutil's reader (the dispatcher's fallback).
+    """
+    if ctypes.sizeof(ctypes.c_void_p) != 8:
+        return None
+    return ProcessReader()
 
 
 # --- Static information ---------------------------------------------------
